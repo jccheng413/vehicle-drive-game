@@ -1,0 +1,3054 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>四種車款情境兜風體驗 | 後上方透視導覽版</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Noto Sans TC & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+
+  <!-- 輕量瀏覽器端 GIF 編碼庫 (gif.js) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gif.js/0.2.0/gif.js"></script>
+
+  <style>
+    /* 基本字體與平滑過渡 */
+    body {
+      font-family: 'Noto Sans TC', 'Inter', sans-serif;
+      transition: background-color 0.6s ease, color 0.4s ease;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 畫布容器與互動感 */
+    #sceneCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: pointer;
+    }
+
+    /* 按鈕微互動 */
+    .btn-press {
+      transition: transform 0.12s ease, box-shadow 0.15s ease, background-color 0.2s ease;
+    }
+    .btn-press:active {
+      transform: scale(0.95);
+    }
+
+    /* 玻璃擬態卡片 */
+    .glass-card {
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+
+    /* 拍照快門閃光動畫 */
+    @keyframes flashEffect {
+      0% { opacity: 0.9; }
+      100% { opacity: 0; }
+    }
+    .camera-flash {
+      animation: flashEffect 0.35s ease-out forwards;
+    }
+
+    /* 導覽彈窗淡入 */
+    @keyframes popIn {
+      0% { opacity: 0; transform: translateY(10px) scale(0.96); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .animate-pop {
+      animation: popIn 0.22s ease-out forwards;
+    }
+  </style>
+</head>
+<body id="appBody" class="h-[100dvh] overflow-hidden bg-gradient-to-br from-emerald-50 via-amber-50 to-lime-100 text-slate-800 flex flex-col">
+
+  <!-- 頂部精簡導覽列 -->
+  <header class="shrink-0 w-full max-w-6xl mx-auto px-3 sm:px-4 pt-2.5 pb-1.5 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div id="brandBadge" class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-lg shadow-md transition-colors duration-500 shrink-0">
+        🐂
+      </div>
+      <h1 class="text-base sm:text-lg font-black tracking-tight truncate">夢想車庫・情境兜風導覽</h1>
+    </div>
+
+    <!-- 車款切換點與音效開關 -->
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <div id="vehicleDots" class="flex items-center gap-1 bg-white/65 px-2.5 py-1 rounded-full shadow-sm border border-black/5">
+        <!-- 由 JS 動態生成 4 個車款切換點 -->
+      </div>
+      <button id="bgmToggleBtn" type="button" title="播放/暫停情境背景音樂"
+        class="btn-press px-2.5 py-1.5 rounded-full bg-white/80 hover:bg-white text-slate-700 text-xs font-bold shadow-sm border border-black/10 flex items-center gap-1">
+        <span id="bgmIcon">🎵</span>
+        <span class="hidden sm:inline" id="bgmLabel">BGM 關</span>
+      </button>
+      <button id="openAssetKitBtn" type="button" title="拆解匯出 GIF 動圖與背景音樂"
+        class="btn-press px-2.5 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold shadow-sm flex items-center gap-1">
+        <span>🎞️</span>
+        <span class="hidden sm:inline">素材拆解 GIF</span>
+      </button>
+      <button id="soundToggleBtn" type="button" title="切換音效"
+        class="btn-press px-2.5 py-1.5 rounded-full bg-white/80 hover:bg-white text-slate-700 text-xs font-bold shadow-sm border border-black/10 flex items-center gap-1">
+        <span id="soundIcon">🔊</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 主要展示與遊玩區 (自動填滿剩餘高度，免捲動) -->
+  <main class="flex-1 min-h-0 w-full max-w-6xl mx-auto px-3 sm:px-4 pb-2.5 flex flex-col gap-2.5">
+
+    <!-- 情境互動畫布舞台 (佔據畫面主體) -->
+    <section class="relative flex-1 min-h-0 w-full">
+      <div id="stageCard" class="relative w-full h-full rounded-3xl overflow-hidden shadow-2xl border-2 border-white/60 bg-slate-900 select-none">
+
+        <!-- 互動 3D 透視 Canvas -->
+        <canvas id="sceneCanvas"></canvas>
+
+        <!-- 快門閃光層 -->
+        <div id="flashOverlay" class="pointer-events-none absolute inset-0 bg-white opacity-0 z-20"></div>
+
+        <!-- 左上角即時狀態 HUD -->
+        <div class="pointer-events-none absolute top-3 left-3 z-10 flex flex-wrap items-center gap-1.5">
+          <div class="glass-card bg-black/50 text-white px-2.5 py-1 rounded-xl text-xs font-bold flex items-center gap-1.5 border border-white/15">
+            <span id="hudScenarioIcon">🌾</span>
+            <span id="hudScenarioName">鄉間小路</span>
+          </div>
+          <div class="glass-card bg-black/50 text-white px-2.5 py-1 rounded-xl text-xs font-semibold flex items-center gap-1 border border-white/15">
+            <span>🚀</span>
+            <span id="hudSpeed">12 km/h</span>
+          </div>
+          <div class="glass-card bg-amber-400/95 text-slate-950 px-2.5 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1 shadow">
+            <span id="hudScoreLabel">愜意指數</span>
+            <span id="hudScoreValue">0</span>
+          </div>
+          <div id="selectedStatusBadge" class="hidden glass-card bg-emerald-500 text-white px-2.5 py-1 rounded-xl text-xs font-extrabold items-center gap-1 shadow">
+            <span>✓ 已選擇</span>
+          </div>
+        </div>
+
+        <!-- 頂部浮動提示 Toast -->
+        <div id="toastBox" class="pointer-events-none absolute top-12 sm:top-3 left-1/2 -translate-x-1/2 z-20 transition-all duration-300 opacity-0 -translate-y-2">
+          <div id="toastText" class="glass-card bg-slate-900/85 text-white px-3.5 py-1 rounded-full text-xs font-bold shadow-lg border border-white/20 whitespace-nowrap">
+            提示訊息
+          </div>
+        </div>
+
+        <!-- 左切換車款按鈕 -->
+        <button id="prevBtn" type="button" aria-label="上一款車"
+          class="btn-press absolute left-2.5 sm:left-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full glass-card bg-white/85 hover:bg-white text-slate-900 shadow-lg border border-white flex items-center justify-center text-xl sm:text-2xl font-black">
+          ‹
+        </button>
+
+        <!-- 右切換車款按鈕 -->
+        <button id="nextBtn" type="button" aria-label="下一款車"
+          class="btn-press absolute right-2.5 sm:right-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full glass-card bg-white/85 hover:bg-white text-slate-900 shadow-lg border border-white flex items-center justify-center text-xl sm:text-2xl font-black">
+          ›
+        </button>
+
+        <!-- 導覽介紹浮動小卡 (點選路旁動態景物或下方導覽標籤時呈現於畫面上) -->
+        <div id="poiCard" class="hidden absolute bottom-14 left-1/2 -translate-x-1/2 z-30 w-[92%] max-w-md glass-card bg-slate-900/90 text-white rounded-2xl p-3.5 shadow-2xl border border-white/25 animate-pop">
+          <div class="flex items-start justify-between gap-2.5">
+            <div class="flex items-center gap-2.5">
+              <div id="poiCardEmoji" class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center text-2xl shrink-0">🕊️</div>
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950">沿途導覽</span>
+                  <h4 id="poiCardTitle" class="text-sm sm:text-base font-black">白鷺鷥</h4>
+                </div>
+                <p id="poiCardDesc" class="text-xs text-white/90 mt-1 leading-relaxed">
+                  導覽說明內容
+                </p>
+              </div>
+            </div>
+            <button id="closePoiCardBtn" type="button" aria-label="關閉導覽"
+              class="btn-press w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center justify-center shrink-0">
+              ✕
+            </button>
+          </div>
+        </div>
+
+        <!-- 畫布底部內嵌式「沿途導覽 4 大標籤列」(省去獨立區塊空間) -->
+        <div class="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 max-w-[96%] flex items-center gap-1.5 glass-card bg-slate-950/60 px-2.5 py-1.5 rounded-2xl border border-white/15">
+          <span id="poiProgressText" class="hidden sm:inline text-[11px] font-bold text-white/85 px-1.5 whitespace-nowrap">📍 0/4</span>
+          <div id="poiButtonsGrid" class="flex items-center gap-1.5 overflow-x-auto">
+            <!-- 由 JS 動態生成 4 個精簡導覽按鈕 -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 底部精簡整合列：車款介紹 + 操控按鈕 + 選擇這台 -->
+    <section id="infoDock" class="shrink-0 glass-card bg-white/85 rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3 shadow-lg border border-white/70 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5 transition-colors duration-500">
+      <!-- 車款標題與一句話簡介 -->
+      <div class="flex items-center gap-2.5 min-w-0 flex-1">
+        <span id="vehicleEmoji" class="text-2xl sm:text-3xl shrink-0">🐂</span>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h2 id="vehicleTitle" class="text-base sm:text-xl font-black tracking-tight truncate">古早味牛車</h2>
+            <span id="vehicleIndexBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 shrink-0">1 / 4</span>
+          </div>
+          <p id="vehicleDesc" class="text-xs sm:text-sm opacity-85 line-clamp-1">
+            溫馴水牛拉著木造牛車漫步鄉間土路，沿途欣賞金黃稻浪與田野動物。
+          </p>
+        </div>
+      </div>
+
+      <!-- 精簡操作按鈕與「選擇這台」 -->
+      <div class="flex flex-wrap items-center justify-between lg:justify-end gap-1.5 sm:gap-2 shrink-0">
+        <div class="flex items-center gap-1.5">
+          <button id="laneLeftBtn" type="button" title="往左換道 (← / A)"
+            class="btn-press px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs sm:text-sm shadow">
+            ⬅️
+          </button>
+          <button id="laneRightBtn" type="button" title="往右換道 (→ / D)"
+            class="btn-press px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs sm:text-sm shadow">
+            ➡️
+          </button>
+        </div>
+
+        <button id="actionPrimaryBtn" type="button"
+          class="btn-press px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs sm:text-sm shadow flex items-center gap-1.5">
+          <span id="actionPrimaryIcon">🔔</span>
+          <span id="actionPrimaryText">搖鈴賞景</span>
+        </button>
+
+        <button id="actionBoostBtn" type="button"
+          class="btn-press px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs sm:text-sm shadow flex items-center gap-1.5">
+          <span id="actionBoostIcon">🌾</span>
+          <span id="actionBoostText">輕拍牛背</span>
+        </button>
+
+        <button id="chooseVehicleBtn" type="button"
+          class="btn-press px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-xs sm:text-sm shadow-md flex items-center gap-1.5">
+          <span>✨</span>
+          <span id="chooseVehicleBtnText">選擇這台</span>
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 「選擇這台」確認彈窗 Modal -->
+  <div id="chooseModal" class="hidden fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white text-slate-900 rounded-3xl p-6 shadow-2xl border border-white/40 animate-pop">
+      <div class="flex flex-col items-center text-center">
+        <div id="modalEmoji" class="w-20 h-20 rounded-3xl bg-emerald-100 flex items-center justify-center text-5xl shadow-inner mb-3">
+          🐂
+        </div>
+        <span class="text-xs font-extrabold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 mb-2">
+          🎉 車款選擇完成
+        </span>
+        <h3 id="modalTitle" class="text-2xl font-black mb-1">你選擇了：古早味牛車</h3>
+        <p id="modalScenario" class="text-sm font-semibold text-slate-500 mb-4">專屬兜風路線：鄉間小路</p>
+
+        <div class="w-full bg-slate-100 rounded-2xl p-4 text-left text-sm space-y-2 mb-5">
+          <div class="flex justify-between">
+            <span class="text-slate-500 font-medium">目前兜風成績</span>
+            <span id="modalScore" class="font-extrabold text-slate-900">0</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-500 font-medium">沿途導覽解鎖</span>
+            <span id="modalPoiCount" class="font-extrabold text-emerald-700">0 / 4 個景物</span>
+          </div>
+          <div class="flex justify-between items-center">
+            <span class="text-slate-500 font-medium">雲端試算表紀錄</span>
+            <span id="modalSyncStatus" class="font-extrabold text-amber-600">準備傳送...</span>
+          </div>
+          <p id="modalSummary" class="text-xs text-slate-600 pt-2 border-t border-slate-200 leading-relaxed">
+            祝你旅途愉快！隨時可以繼續兜風，或切換其他車款比較不同風景。
+          </p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 w-full">
+          <button id="modalSwitchBtn" type="button"
+            class="btn-press py-3 px-4 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-sm">
+            逛逛其他車款
+          </button>
+          <button id="modalContinueBtn" type="button"
+            class="btn-press py-3 px-4 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-sm shadow-md">
+            出發繼續兜風！
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 素材拆解與 GIF / BGM 匯出工作坊 Modal -->
+  <div id="assetModal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
+    <div class="w-full max-w-4xl max-h-[90dvh] bg-white text-slate-900 rounded-3xl shadow-2xl border border-white/40 flex flex-col overflow-hidden animate-pop">
+      <!-- 標題列 -->
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between gap-3 shrink-0">
+        <div class="flex items-center gap-2.5">
+          <span class="text-2xl">🎞️</span>
+          <div>
+            <h3 id="assetModalTitle" class="text-base sm:text-lg font-black">情境素材拆解工作坊：古早味牛車</h3>
+            <p class="text-xs text-slate-300">自動拆解並生成純背景 GIF、車款 GIF、四大介紹物（含名稱）GIF 與專屬背景音樂</p>
+          </div>
+        </div>
+        <button id="closeAssetModalBtn" type="button"
+          class="btn-press w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white font-bold flex items-center justify-center">
+          ✕
+        </button>
+      </div>
+
+      <!-- 進度與操作列 -->
+      <div class="px-5 py-3 bg-indigo-50 border-b border-indigo-100 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2 text-xs sm:text-sm font-bold text-indigo-900">
+          <span id="assetStatusSpinner" class="inline-block animate-spin">⏳</span>
+          <span id="assetStatusText">準備拆解生成動態 GIF 與音訊...</span>
+        </div>
+        <button id="regenerateAssetsBtn" type="button"
+          class="btn-press px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold shadow">
+          🔄 重新生成目前車款素材
+        </button>
+      </div>
+
+      <!-- 素材卡片捲動區 -->
+      <div class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5">
+        <!-- 1. 背景音樂區塊 -->
+        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center text-2xl shadow shrink-0">
+              🎵
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">背景音樂 BGM</span>
+                <h4 id="assetBgmName" class="font-black text-sm sm:text-base">鄉間田園小調</h4>
+              </div>
+              <p id="assetBgmDesc" class="text-xs text-slate-500 mt-0.5">溫暖五聲音階木吉他與長笛循環旋律（16 秒無縫循環 WAV）</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+            <button id="assetPreviewBgmBtn" type="button"
+              class="btn-press px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-extrabold shadow">
+              ▶️ 試聽音樂
+            </button>
+            <a id="assetDownloadBgmLink" href="#" download="bgm.wav"
+              class="btn-press px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow flex items-center gap-1">
+              <span>⬇️</span><span>下載音樂 (.wav)</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- 2. 情境背景圖 & 車子 拆解區 -->
+        <div>
+          <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2.5">一、情境背景與車款主體（GIF 動態圖）</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <!-- 情境背景 GIF -->
+            <div class="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm flex flex-col">
+              <div class="flex items-center justify-between mb-2">
+                <span class="font-black text-sm">1. 情境背景動態圖</span>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">純淨道路風景</span>
+              </div>
+              <div class="relative aspect-video rounded-xl overflow-hidden bg-slate-900 border border-slate-200 flex items-center justify-center mb-3">
+                <img id="gifBgPreview" alt="情境背景 GIF" class="w-full h-full object-cover hidden" />
+                <span id="gifBgLoading" class="text-xs text-slate-300 font-bold">⏳ 繪製背景影格中...</span>
+              </div>
+              <a id="gifBgDownload" href="#" download="background.gif"
+                class="mt-auto btn-press w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold text-center shadow pointer-events-none opacity-50">
+                ⬇️ 下載背景 GIF
+              </a>
+            </div>
+
+            <!-- 車子動態 GIF -->
+            <div class="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm flex flex-col">
+              <div class="flex items-center justify-between mb-2">
+                <span class="font-black text-sm">2. 專屬車款動態圖</span>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">純主體透明去背</span>
+              </div>
+              <div class="relative aspect-video rounded-xl overflow-hidden bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:14px_14px] bg-slate-100 border border-slate-200 flex items-center justify-center mb-3">
+                <img id="gifCarPreview" alt="車款 GIF" class="max-h-full object-contain hidden" />
+                <span id="gifCarLoading" class="text-xs text-slate-500 font-bold">⏳ 繪製車款影格中...</span>
+              </div>
+              <a id="gifCarDownload" href="#" download="vehicle.gif"
+                class="mt-auto btn-press w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold text-center shadow pointer-events-none opacity-50">
+                ⬇️ 下載車子 GIF
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. 四個介紹物（純主體透明去背）拆解區 -->
+        <div>
+          <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2.5">二、四個沿途介紹物（純主體透明去背 GIF 動態圖）</h4>
+          <div id="gifPoisGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <!-- 由 JS 動態填入 4 張介紹物 GIF 卡片 -->
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 四種車款情境兜風體驗 - 後上方 3D 透視視角與動態導覽引擎
+     * =========================================================================
+     */
+
+    // 請在此貼上你部署 Google Apps Script 後取得的「網頁應用程式網址」
+    const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby0HF3hlF6nKAhUZx9bhdGxPNY8z2jeNSuNHjRPHjkgaxtMJfL-GvcCMTpz_7lZ7jTr/exec';
+
+    // =========================================================================
+    // 2. Web Audio API 輕量合成音效與背景音樂 (BGM) 引擎
+    // =========================================================================
+    const BGM_CONFIGS = {
+      oxcart: {
+        name: '鄉間田園小調',
+        desc: '溫暖五聲音階民謠旋律，微風拂過稻浪的悠閒節奏',
+        tempo: 108,
+        wave: 'triangle',
+        // C 大調五聲音階溫暖旋律 (頻率 Hz)
+        notes: [
+          523.25, 587.33, 659.25, 783.99, 659.25, 587.33, 523.25, 392.00,
+          440.00, 523.25, 587.33, 659.25, 587.33, 523.25, 440.00, 392.00
+        ],
+        bass: [261.63, 196.00, 220.00, 196.00]
+      },
+      scooter: {
+        name: '都會街頭輕快節奏',
+        desc: '活潑跳躍的放克街頭律動，穿梭車陣的輕快節拍',
+        tempo: 138,
+        wave: 'square',
+        notes: [
+          659.25, 0, 783.99, 659.25, 880.00, 783.99, 659.25, 587.33,
+          523.25, 659.25, 783.99, 0, 880.00, 987.77, 880.00, 783.99
+        ],
+        bass: [164.81, 196.00, 220.00, 196.00]
+      },
+      safari: {
+        name: '非洲草原部落鼓韻',
+        desc: '遼闊原野的熱血呼喚與馬林巴木琴律動',
+        tempo: 124,
+        wave: 'sine',
+        notes: [
+          392.00, 493.88, 587.33, 783.99, 587.33, 493.88, 440.00, 587.33,
+          392.00, 523.25, 659.25, 783.99, 659.25, 523.25, 493.88, 392.00
+        ],
+        bass: [196.00, 146.83, 164.81, 146.83]
+      },
+      tesla: {
+        name: '未來純電霓虹合成樂',
+        desc: '充滿科技感的 Synthwave 琶音，馳騁摩天夜景',
+        tempo: 132,
+        wave: 'sawtooth',
+        notes: [
+          440.00, 523.25, 659.25, 880.00, 783.99, 659.25, 523.25, 659.25,
+          349.23, 440.00, 523.25, 698.46, 659.25, 523.25, 493.88, 392.00
+        ],
+        bass: [110.00, 110.00, 87.31, 98.00]
+      }
+    };
+
+    const SoundFX = {
+      ctx: null,
+      enabled: true,
+      bgmPlaying: false,
+      bgmTimer: null,
+      bgmStep: 0,
+
+      init() {
+        try {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+        } catch (e) {}
+      },
+
+      startBgm() {
+        this.init();
+        this.stopBgm();
+        this.bgmPlaying = true;
+        this.bgmStep = 0;
+        this.updateBgmUI();
+
+        const tick = () => {
+          if (!this.bgmPlaying) return;
+          const v = VEHICLES[state.currentIndex];
+          const cfg = BGM_CONFIGS[v.id] || BGM_CONFIGS.oxcart;
+          const stepDur = (60 / cfg.tempo) / 2; // 八分音符時長
+
+          if (this.enabled && this.ctx) {
+            const noteFreq = cfg.notes[this.bgmStep % cfg.notes.length];
+            if (noteFreq > 0) {
+              this.playTone(noteFreq, stepDur * 0.85, cfg.wave, cfg.wave === 'sawtooth' ? 0.035 : 0.055);
+            }
+            if (this.bgmStep % 4 === 0) {
+              const bassFreq = cfg.bass[Math.floor(this.bgmStep / 4) % cfg.bass.length];
+              this.playTone(bassFreq, stepDur * 3.2, 'sine', 0.08);
+            }
+          }
+          this.bgmStep++;
+          this.bgmTimer = setTimeout(tick, stepDur * 1000);
+        };
+        tick();
+      },
+
+      stopBgm() {
+        this.bgmPlaying = false;
+        if (this.bgmTimer) {
+          clearTimeout(this.bgmTimer);
+          this.bgmTimer = null;
+        }
+        this.updateBgmUI();
+      },
+
+      toggleBgm() {
+        if (this.bgmPlaying) {
+          this.stopBgm();
+          showToast('🔇 已暫停情境背景音樂');
+        } else {
+          this.startBgm();
+          const v = VEHICLES[state.currentIndex];
+          showToast(`🎵 正在播放：${BGM_CONFIGS[v.id].name}`);
+        }
+      },
+
+      updateBgmUI() {
+        const btn = document.getElementById('bgmToggleBtn');
+        const label = document.getElementById('bgmLabel');
+        const icon = document.getElementById('bgmIcon');
+        if (!btn) return;
+        if (this.bgmPlaying) {
+          btn.className = 'btn-press px-2.5 py-1.5 rounded-full bg-emerald-600 text-white text-xs font-extrabold shadow-sm flex items-center gap-1';
+          icon.textContent = '🎶';
+          label.textContent = 'BGM 開';
+        } else {
+          btn.className = 'btn-press px-2.5 py-1.5 rounded-full bg-white/80 hover:bg-white text-slate-700 text-xs font-bold shadow-sm border border-black/10 flex items-center gap-1';
+          icon.textContent = '🎵';
+          label.textContent = 'BGM 關';
+        }
+      },
+
+      playTone(freq, duration, type = 'sine', volume = 0.11, slideTo = null) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        try {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+          if (slideTo) {
+            osc.frequency.exponentialRampToValueAtTime(slideTo, this.ctx.currentTime + duration);
+          }
+          gain.gain.setValueAtTime(volume, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start();
+          osc.stop(this.ctx.currentTime + duration);
+        } catch (e) {}
+      },
+
+      switchCar() { this.playTone(420, 0.08, 'triangle', 0.1, 620); },
+      poiOpen() {
+        this.playTone(587, 0.1, 'sine', 0.1);
+        setTimeout(() => this.playTone(880, 0.16, 'sine', 0.1), 75);
+      },
+      chooseSuccess() {
+        this.playTone(523, 0.12, 'triangle', 0.12);
+        setTimeout(() => this.playTone(659, 0.12, 'triangle', 0.12), 90);
+        setTimeout(() => this.playTone(784, 0.24, 'triangle', 0.12), 180);
+      },
+      oxBell() {
+        this.playTone(880, 0.22, 'sine', 0.11);
+        setTimeout(() => this.playTone(1175, 0.28, 'sine', 0.09), 90);
+      },
+      scooterHorn() {
+        this.playTone(460, 0.1, 'sawtooth', 0.07);
+        setTimeout(() => this.playTone(460, 0.13, 'sawtooth', 0.07), 135);
+      },
+      cameraShutter() {
+        this.playTone(1200, 0.05, 'square', 0.08, 300);
+        setTimeout(() => this.playTone(800, 0.06, 'triangle', 0.07, 200), 60);
+      },
+      teslaChime() {
+        this.playTone(523.25, 0.14, 'sine', 0.1);
+        setTimeout(() => this.playTone(783.99, 0.22, 'sine', 0.1), 100);
+      },
+      boost() { this.playTone(210, 0.28, 'sawtooth', 0.07, 540); },
+      bump() { this.playTone(140, 0.18, 'square', 0.1, 60); }
+    };
+
+    // =========================================================================
+    // 四種車款與專屬情境設定資料
+    // =========================================================================
+    const VEHICLES = [
+      {
+        id: 'oxcart',
+        number: 1,
+        name: '古早味牛車',
+        emoji: '🐂',
+        scenarioName: '鄉間小路',
+        scenarioIcon: '🌾',
+        description: '溫馴水牛拉著木造牛車漫步鄉間土路，沿途欣賞金黃稻浪與田野動物。',
+        scoreLabel: '愜意指數',
+        baseSpeed: 12,
+        boostSpeed: 22,
+        primaryAction: { icon: '🔔', text: '搖鈴賞景' },
+        boostAction: { icon: '🌾', text: '輕拍牛背' },
+        pois: [
+          {
+            id: 'egret',
+            name: '白鷺鷥',
+            emoji: '🕊️',
+            desc: '常成群結隊在水田間優雅踱步或低空掠過，是台灣純樸農村最具代表性的生態風景。'
+          },
+          {
+            id: 'sparrow',
+            name: '麻雀',
+            emoji: '🐦',
+            desc: '吱吱喳喳跳躍在田埂與電線上的小精靈，總愛趁著稻穀成熟時聚在一起熱鬧覓食。'
+          },
+          {
+            id: 'rice',
+            name: '稻米',
+            emoji: '🌾',
+            desc: '隨微風翻起層層金黃稻浪的水稻田，飽滿低垂的稻穗散發著陽光曬過的淡淡穀香。'
+          },
+          {
+            id: 'scarecrow',
+            name: '稻草人',
+            emoji: '🧑‍🌾',
+            desc: '頭戴竹編斗笠、張開雙臂佇立在田中央的忠實守護者，在微風中輕輕搖晃守護收成。'
+          }
+        ],
+        theme: {
+          bodyClass: 'h-[100dvh] overflow-hidden bg-gradient-to-br from-emerald-50 via-amber-50 to-lime-100 text-slate-800 flex flex-col',
+          cardBg: 'bg-white/85 text-slate-800 border-white/70',
+          badgeBg: 'bg-emerald-600 text-white',
+          indexBadge: 'bg-emerald-100 text-emerald-800',
+          primaryBtn: 'bg-emerald-600 hover:bg-emerald-500 text-white',
+          boostBtn: 'bg-amber-400 hover:bg-amber-300 text-slate-950',
+          chooseBtn: 'bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white'
+        }
+      },
+      {
+        id: 'scooter',
+        number: 2,
+        name: '靈活摩托車',
+        emoji: '🛵',
+        scenarioName: '尖峰車流',
+        scenarioIcon: '🚦',
+        description: '都會尖峰時刻在塞車車陣中左右壓車東鑽西鑽，順道探索熱鬧的台灣街邊風景。',
+        scoreLabel: '鑽車超車數',
+        baseSpeed: 46,
+        boostSpeed: 76,
+        primaryAction: { icon: '📢', text: '按喇叭' },
+        boostAction: { icon: '💨', text: '催油門' },
+        pois: [
+          {
+            id: 'trafficlight',
+            name: '紅綠燈',
+            emoji: '🚦',
+            desc: '都會路口最忙碌的指揮官，倒數小綠人一亮起，整排機車瀑布就會同時熱血起步！'
+          },
+          {
+            id: 'boba',
+            name: '珍奶攤車',
+            emoji: '🧋',
+            desc: '飄散濃郁黑糖與茶香的路邊飲料攤，下班塞車時來一杯微糖去冰珍珠奶茶最消暑。'
+          },
+          {
+            id: 'busstop',
+            name: '公車站',
+            emoji: '🚌',
+            desc: '尖峰時段停靠大批通勤族的街邊站牌，騎士經過公車旁時記得保持安全距離喔！'
+          },
+          {
+            id: 'mart',
+            name: '便利商店',
+            emoji: '🏪',
+            desc: '24 小時燈火通明的台灣街頭地標，轉角就有一家，提供咖啡、茶葉蛋與各式補給。'
+          }
+        ],
+        theme: {
+          bodyClass: 'h-[100dvh] overflow-hidden bg-gradient-to-br from-orange-50 via-rose-50 to-amber-100 text-slate-800 flex flex-col',
+          cardBg: 'bg-white/85 text-slate-800 border-white/70',
+          badgeBg: 'bg-orange-500 text-white',
+          indexBadge: 'bg-orange-100 text-orange-800',
+          primaryBtn: 'bg-rose-500 hover:bg-rose-400 text-white',
+          boostBtn: 'bg-orange-500 hover:bg-orange-400 text-white',
+          chooseBtn: 'bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-400 hover:to-rose-400 text-white'
+        }
+      },
+      {
+        id: 'safari',
+        number: 3,
+        name: 'Safari 越野車',
+        emoji: '🚙',
+        scenarioName: '非洲草原',
+        scenarioIcon: '🦒',
+        description: '奔馳在非洲夕陽紅土小徑，與路上的斑馬、犀牛及兩旁野生動物近距離邂逅並拍照！',
+        scoreLabel: '拍到動物數',
+        baseSpeed: 38,
+        boostSpeed: 64,
+        primaryAction: { icon: '📸', text: '快門拍照' },
+        boostAction: { icon: '🏜️', text: '四驅衝刺' },
+        pois: [
+          {
+            id: 'giraffe',
+            name: '長頸鹿',
+            emoji: '🦒',
+            desc: '草原上最高的優雅巨人，正伸長脖子細細品嘗金合歡樹頂端最鮮嫩的葉片。'
+          },
+          {
+            id: 'elephant',
+            name: '非洲象',
+            emoji: '🐘',
+            desc: '陸地上體型最龐大的哺乳動物，喜歡甩動大耳朵散熱，並用靈活長鼻互相打招呼。'
+          },
+          {
+            id: 'zebra',
+            name: '斑馬',
+            emoji: '🦓',
+            desc: '身上擁有獨一無二黑白條紋的草食動物，奔跑成群時能巧妙干擾掠食者的視線。'
+          },
+          {
+            id: 'lion',
+            name: '非洲獅',
+            emoji: '🦁',
+            desc: '威風凜凜的萬獸之王，常在黃昏微風吹拂時起身巡視領地，展現霸氣十足的鬃毛。'
+          }
+        ],
+        theme: {
+          bodyClass: 'h-[100dvh] overflow-hidden bg-gradient-to-br from-amber-100 via-orange-100 to-yellow-200 text-stone-900 flex flex-col',
+          cardBg: 'bg-amber-50/90 text-stone-900 border-amber-200/80',
+          badgeBg: 'bg-amber-700 text-white',
+          indexBadge: 'bg-amber-200 text-amber-900',
+          primaryBtn: 'bg-amber-700 hover:bg-amber-600 text-white',
+          boostBtn: 'bg-yellow-500 hover:bg-yellow-400 text-stone-950',
+          chooseBtn: 'bg-gradient-to-r from-amber-700 to-orange-600 hover:from-amber-600 hover:to-orange-500 text-white'
+        }
+      },
+      {
+        id: 'tesla',
+        number: 4,
+        name: 'Tesla 特斯拉',
+        emoji: '⚡',
+        scenarioName: '摩天大城市',
+        scenarioIcon: '🏙️',
+        description: '馳騁在霓虹摩天高架大道，開啟 Autopilot 自動避障光軌並探索未來都會科技地標。',
+        scoreLabel: '純電巡航分',
+        baseSpeed: 72,
+        boostSpeed: 132,
+        primaryAction: { icon: '🤖', text: '自動駕駛' },
+        boostAction: { icon: '⚡', text: '狂暴模式' },
+        pois: [
+          {
+            id: 'skyscraper',
+            name: '摩天大樓',
+            emoji: '🏙️',
+            desc: '玻璃帷幕倒映著霓虹夜色的超高層地標，點點燈火勾勒出國際大都會的繁華天際線。'
+          },
+          {
+            id: 'supercharger',
+            name: '超級充電站',
+            emoji: '🔋',
+            desc: '散發科技藍光的高功率快充站，喝杯咖啡的片刻就能為純電車補足滿滿續航電力。'
+          },
+          {
+            id: 'skytrain',
+            name: '空中捷運',
+            emoji: '🚝',
+            desc: '沿著高架軌道無聲滑行的未來感無人列車，與地面純電車流交織出立體交通網。'
+          },
+          {
+            id: 'hologram',
+            name: '全息廣告塔',
+            emoji: '✨',
+            desc: '投射著立體光影波紋的智慧地標，將大城市夜晚點綴得宛如科幻電影般的夢幻場景。'
+          }
+        ],
+        theme: {
+          bodyClass: 'h-[100dvh] overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-cyan-950 text-slate-100 flex flex-col',
+          cardBg: 'bg-slate-900/85 text-slate-100 border-cyan-500/30',
+          badgeBg: 'bg-cyan-500 text-slate-950',
+          indexBadge: 'bg-cyan-500/20 text-cyan-300',
+          primaryBtn: 'bg-cyan-500 hover:bg-cyan-400 text-slate-950',
+          boostBtn: 'bg-indigo-500 hover:bg-indigo-400 text-white',
+          chooseBtn: 'bg-gradient-to-r from-cyan-500 to-indigo-500 hover:from-cyan-400 hover:to-indigo-400 text-white'
+        }
+      }
+    ];
+
+    // =========================================================================
+    // 3. 應用程式狀態管理
+    // =========================================================================
+    const state = {
+      currentIndex: 0,
+      chosenVehicleId: null,
+      lane: 0, // -1: 左道, 0: 中道, 1: 右道
+      playerLaneX: 0, // 平滑插值 (-1 ~ 1)
+      boostTimer: 0,
+      autopilot: false,
+      scores: { oxcart: 0, scooter: 0, safari: 0, tesla: 0 },
+      discoveredPois: {
+        oxcart: new Set(),
+        scooter: new Set(),
+        safari: new Set(),
+        tesla: new Set()
+      },
+      roadProgress: 0,
+      time: 0,
+      shakeTimer: 0,
+      // 3D 透視物件池 (z: 0 = 遠處地平線, 1 = 近處鏡頭)
+      roadsidePois: [],
+      bgProps: [],
+      trafficCars: [],
+      roadAnimals: [], // 牛車與 Safari 道路上出現的動態動物
+      particles: [],
+      floatingTexts: [],
+      clouds: [],
+      // 儲存每幀可點擊的 POI 螢幕熱區
+      poiHitboxes: []
+    };
+
+    // DOM 參照
+    const els = {
+      body: document.getElementById('appBody'),
+      canvas: document.getElementById('sceneCanvas'),
+      brandBadge: document.getElementById('brandBadge'),
+      vehicleDots: document.getElementById('vehicleDots'),
+      soundToggleBtn: document.getElementById('soundToggleBtn'),
+      soundIcon: document.getElementById('soundIcon'),
+      flashOverlay: document.getElementById('flashOverlay'),
+      hudScenarioIcon: document.getElementById('hudScenarioIcon'),
+      hudScenarioName: document.getElementById('hudScenarioName'),
+      hudSpeed: document.getElementById('hudSpeed'),
+      hudScoreLabel: document.getElementById('hudScoreLabel'),
+      hudScoreValue: document.getElementById('hudScoreValue'),
+      selectedStatusBadge: document.getElementById('selectedStatusBadge'),
+      prevBtn: document.getElementById('prevBtn'),
+      nextBtn: document.getElementById('nextBtn'),
+      poiCard: document.getElementById('poiCard'),
+      poiCardEmoji: document.getElementById('poiCardEmoji'),
+      poiCardTitle: document.getElementById('poiCardTitle'),
+      poiCardDesc: document.getElementById('poiCardDesc'),
+      closePoiCardBtn: document.getElementById('closePoiCardBtn'),
+      poiProgressText: document.getElementById('poiProgressText'),
+      poiButtonsGrid: document.getElementById('poiButtonsGrid'),
+      toastBox: document.getElementById('toastBox'),
+      toastText: document.getElementById('toastText'),
+      infoDock: document.getElementById('infoDock'),
+      vehicleEmoji: document.getElementById('vehicleEmoji'),
+      vehicleTitle: document.getElementById('vehicleTitle'),
+      vehicleIndexBadge: document.getElementById('vehicleIndexBadge'),
+      vehicleDesc: document.getElementById('vehicleDesc'),
+      chooseVehicleBtn: document.getElementById('chooseVehicleBtn'),
+      chooseVehicleBtnText: document.getElementById('chooseVehicleBtnText'),
+      laneLeftBtn: document.getElementById('laneLeftBtn'),
+      laneRightBtn: document.getElementById('laneRightBtn'),
+      actionPrimaryBtn: document.getElementById('actionPrimaryBtn'),
+      actionPrimaryIcon: document.getElementById('actionPrimaryIcon'),
+      actionPrimaryText: document.getElementById('actionPrimaryText'),
+      actionBoostBtn: document.getElementById('actionBoostBtn'),
+      actionBoostIcon: document.getElementById('actionBoostIcon'),
+      actionBoostText: document.getElementById('actionBoostText'),
+      chooseModal: document.getElementById('chooseModal'),
+      modalEmoji: document.getElementById('modalEmoji'),
+      modalTitle: document.getElementById('modalTitle'),
+      modalScenario: document.getElementById('modalScenario'),
+      modalScore: document.getElementById('modalScore'),
+      modalPoiCount: document.getElementById('modalPoiCount'),
+      modalSyncStatus: document.getElementById('modalSyncStatus'),
+      modalSummary: document.getElementById('modalSummary'),
+      modalSwitchBtn: document.getElementById('modalSwitchBtn'),
+      modalContinueBtn: document.getElementById('modalContinueBtn'),
+      bgmToggleBtn: document.getElementById('bgmToggleBtn'),
+      openAssetKitBtn: document.getElementById('openAssetKitBtn'),
+      assetModal: document.getElementById('assetModal'),
+      closeAssetModalBtn: document.getElementById('closeAssetModalBtn'),
+      regenerateAssetsBtn: document.getElementById('regenerateAssetsBtn'),
+      assetModalTitle: document.getElementById('assetModalTitle'),
+      assetStatusSpinner: document.getElementById('assetStatusSpinner'),
+      assetStatusText: document.getElementById('assetStatusText'),
+      assetBgmName: document.getElementById('assetBgmName'),
+      assetBgmDesc: document.getElementById('assetBgmDesc'),
+      assetPreviewBgmBtn: document.getElementById('assetPreviewBgmBtn'),
+      assetDownloadBgmLink: document.getElementById('assetDownloadBgmLink'),
+      gifBgPreview: document.getElementById('gifBgPreview'),
+      gifBgLoading: document.getElementById('gifBgLoading'),
+      gifBgDownload: document.getElementById('gifBgDownload'),
+      gifCarPreview: document.getElementById('gifCarPreview'),
+      gifCarLoading: document.getElementById('gifCarLoading'),
+      gifCarDownload: document.getElementById('gifCarDownload'),
+      gifPoisGrid: document.getElementById('gifPoisGrid')
+    };
+
+    const ctx = els.canvas.getContext('2d');
+    let canvasW = 800;
+    let canvasH = 440;
+    let toastTimer = null;
+
+    // =========================================================================
+    // 4. 透視投影輔助函式 (後上方鏡頭核心數學)
+    // =========================================================================
+    function getPerspectiveParams() {
+      const horizonY = canvasH * 0.40;
+      // 消失點隨玩家左右換道輕微偏移，增強立體轉彎臨場感
+      const vanishX = canvasW * 0.5 - state.playerLaneX * (canvasW * 0.035);
+      const roadTopHalfW = canvasW * 0.055;
+      const roadBottomHalfW = canvasW * 0.44;
+      return { horizonY, vanishX, roadTopHalfW, roadBottomHalfW };
+    }
+
+    /**
+     * 將深度 z (0=地平線, 1=畫面底端) 轉換為螢幕 Y 與道路寬度、縮放比例
+     */
+    function projectZ(z) {
+      const { horizonY, vanishX, roadTopHalfW, roadBottomHalfW } = getPerspectiveParams();
+      const clampedZ = Math.max(0, Math.min(1.25, z));
+      const p = Math.pow(clampedZ, 2.15);
+      const y = horizonY + p * (canvasH - horizonY);
+      const roadHalfW = roadTopHalfW + p * (roadBottomHalfW - roadTopHalfW);
+      const scale = 0.22 + p * 1.15;
+      return { y, vanishX, roadHalfW, scale, p };
+    }
+
+    // =========================================================================
+    // 5. UI 更新、導覽卡片與「選擇這台」彈窗
+    // =========================================================================
+    function showToast(message) {
+      els.toastText.textContent = message;
+      els.toastBox.classList.remove('opacity-0', '-translate-y-2');
+      els.toastBox.classList.add('opacity-100', 'translate-y-0');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        els.toastBox.classList.add('opacity-0', '-translate-y-2');
+        els.toastBox.classList.remove('opacity-100', 'translate-y-0');
+      }, 2200);
+    }
+
+    function addFloatingText(x, y, text, color = '#ffffff') {
+      state.floatingTexts.push({ x, y, text, color, life: 1.0 });
+    }
+
+    function openPoiGuide(poi) {
+      const v = VEHICLES[state.currentIndex];
+      const wasNew = !state.discoveredPois[v.id].has(poi.id);
+      state.discoveredPois[v.id].add(poi.id);
+
+      if (wasNew) {
+        state.scores[v.id] += 5;
+        els.hudScoreValue.textContent = state.scores[v.id];
+      }
+
+      SoundFX.poiOpen();
+      els.poiCardEmoji.textContent = poi.emoji;
+      els.poiCardTitle.textContent = poi.name;
+      els.poiCardDesc.textContent = poi.desc;
+      els.poiCard.classList.remove('hidden');
+
+      renderPoiButtons();
+    }
+
+    function closePoiGuide() {
+      els.poiCard.classList.add('hidden');
+    }
+
+    function renderPoiButtons() {
+      const v = VEHICLES[state.currentIndex];
+      const discovered = state.discoveredPois[v.id];
+      els.poiProgressText.textContent = `📍 ${discovered.size}/${v.pois.length}`;
+      els.poiButtonsGrid.innerHTML = '';
+
+      v.pois.forEach((poi) => {
+        const isFound = discovered.has(poi.id);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `btn-press flex items-center gap-1 px-2.5 py-1 rounded-xl border text-xs font-bold whitespace-nowrap transition-all ${
+          isFound
+            ? 'bg-emerald-500/90 border-emerald-300/80 text-white shadow'
+            : 'bg-white/15 border-white/25 hover:bg-white/25 text-white'
+        }`;
+        btn.innerHTML = `<span>${poi.emoji}</span><span>${poi.name}</span>${isFound ? '<span class="text-[10px]">✓</span>' : ''}`;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openPoiGuide(poi);
+        });
+        els.poiButtonsGrid.appendChild(btn);
+      });
+    }
+
+    function renderDots() {
+      els.vehicleDots.innerHTML = '';
+      VEHICLES.forEach((v, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.title = v.name;
+        const active = idx === state.currentIndex;
+        const isChosen = state.chosenVehicleId === v.id;
+        btn.className = `transition-all duration-300 rounded-full flex items-center justify-center ${
+          active
+            ? 'px-2.5 py-1 bg-slate-900 text-white text-xs font-bold shadow'
+            : 'w-7 h-7 bg-black/10 hover:bg-black/20 text-sm'
+        }`;
+        btn.innerHTML = active
+          ? `${v.emoji} <span class="ml-1 hidden md:inline">${v.name}</span>${isChosen ? ' ✓' : ''}`
+          : `${v.emoji}`;
+        btn.addEventListener('click', () => selectVehicle(idx));
+        els.vehicleDots.appendChild(btn);
+      });
+    }
+
+    function updateUI() {
+      const v = VEHICLES[state.currentIndex];
+      const isChosen = state.chosenVehicleId === v.id;
+
+      els.body.className = v.theme.bodyClass;
+      els.infoDock.className = `shrink-0 glass-card rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3 shadow-lg border flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5 transition-colors duration-500 ${v.theme.cardBg}`;
+      els.brandBadge.className = `w-9 h-9 rounded-xl flex items-center justify-center text-lg shadow-md transition-colors duration-500 shrink-0 ${v.theme.badgeBg}`;
+      els.brandBadge.textContent = v.emoji;
+
+      els.vehicleEmoji.textContent = v.emoji;
+      els.vehicleTitle.textContent = v.name;
+      els.vehicleIndexBadge.textContent = `${state.currentIndex + 1} / ${VEHICLES.length}`;
+      els.vehicleIndexBadge.className = `text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0 ${v.theme.indexBadge}`;
+      els.vehicleDesc.textContent = v.description;
+
+      els.hudScenarioIcon.textContent = v.scenarioIcon;
+      els.hudScenarioName.textContent = v.scenarioName;
+      els.hudScoreLabel.textContent = v.scoreLabel;
+      els.hudScoreValue.textContent = state.scores[v.id];
+
+      // 「選擇這台」按鈕與狀態徽章
+      els.chooseVehicleBtn.className = `btn-press px-4 py-2 rounded-xl font-black text-xs sm:text-sm shadow-md flex items-center gap-1.5 ${v.theme.chooseBtn}`;
+      els.chooseVehicleBtnText.textContent = isChosen ? '已選擇 ✓' : '選擇這台';
+      if (isChosen) {
+        els.selectedStatusBadge.classList.remove('hidden');
+        els.selectedStatusBadge.classList.add('flex');
+      } else {
+        els.selectedStatusBadge.classList.add('hidden');
+        els.selectedStatusBadge.classList.remove('flex');
+      }
+
+      // 操控按鈕文字與樣式
+      els.actionPrimaryBtn.className = `btn-press px-3 py-2 rounded-xl font-extrabold text-xs sm:text-sm shadow flex items-center gap-1.5 ${v.theme.primaryBtn}`;
+      els.actionPrimaryIcon.textContent = v.primaryAction.icon;
+      els.actionPrimaryText.textContent =
+        v.id === 'tesla' && state.autopilot ? '自動駕駛中' : v.primaryAction.text;
+
+      els.actionBoostBtn.className = `btn-press px-3 py-2 rounded-xl font-extrabold text-xs sm:text-sm shadow flex items-center gap-1.5 ${v.theme.boostBtn}`;
+      els.actionBoostIcon.textContent = v.boostAction.icon;
+      els.actionBoostText.textContent = v.boostAction.text;
+
+      renderPoiButtons();
+      renderDots();
+    }
+
+    /**
+     * 將選擇的車款編號 (1~4) 非同步傳送至 Google 試算表 Apps Script
+     */
+    async function sendVehicleToGoogleSheet(vehicleNumber) {
+      els.modalSyncStatus.textContent = `傳送編號 #${vehicleNumber} 中...`;
+      els.modalSyncStatus.className = 'font-extrabold text-amber-600';
+
+      if (!GOOGLE_SCRIPT_URL || GOOGLE_SCRIPT_URL.includes('請替換為你的部署ID')) {
+        els.modalSyncStatus.textContent = `待填入 Apps Script 網址（編號 ${vehicleNumber}）`;
+        els.modalSyncStatus.className = 'font-extrabold text-slate-500';
+        return;
+      }
+
+      try {
+        // 使用 no-cors + text/plain 可避免瀏覽器 CORS 預檢阻擋，並讓 Apps Script 的 e.postData.contents 正常讀取 JSON
+        await fetch(GOOGLE_SCRIPT_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: {
+            'Content-Type': 'text/plain;charset=utf-8'
+          },
+          body: JSON.stringify({ vehicleNumber })
+        });
+
+        els.modalSyncStatus.textContent = `✓ 已寫入雲端（車款編號 ${vehicleNumber}）`;
+        els.modalSyncStatus.className = 'font-extrabold text-emerald-600';
+      } catch (err) {
+        console.error('傳送至 Google 試算表失敗:', err);
+        els.modalSyncStatus.textContent = '✕ 傳送失敗，請檢查網路或網址';
+        els.modalSyncStatus.className = 'font-extrabold text-rose-600';
+      }
+    }
+
+    function chooseCurrentVehicle() {
+      const v = VEHICLES[state.currentIndex];
+      state.chosenVehicleId = v.id;
+      SoundFX.chooseSuccess();
+      updateUI();
+
+      // 填入彈窗內容
+      els.modalEmoji.textContent = v.emoji;
+      els.modalTitle.textContent = `你選擇了：${v.name}（編號 ${v.number}）`;
+      els.modalScenario.textContent = `專屬兜風路線：${v.scenarioIcon} ${v.scenarioName}`;
+      els.modalScore.textContent = `${v.scoreLabel} ${state.scores[v.id]}`;
+      els.modalPoiCount.textContent = `${state.discoveredPois[v.id].size} / ${v.pois.length} 個景物`;
+      els.modalSummary.textContent = `已為你鎖定「${v.name}」（車款編號：${v.number}）！你可以點擊繼續兜風探索沿途四個特色景物，或隨時切換其他車款體驗。`;
+      els.chooseModal.classList.remove('hidden');
+
+      // 傳送車款編號 (1~4) 至 Google 試算表
+      sendVehicleToGoogleSheet(v.number);
+    }
+
+    // =========================================================================
+    // 6. 場景物件初始化 (3D 透視路旁景物與車流)
+    // =========================================================================
+    function initSceneEntities() {
+      const v = VEHICLES[state.currentIndex];
+      state.trafficCars = [];
+      state.roadAnimals = [];
+      state.particles = [];
+      state.floatingTexts = [];
+      state.boostTimer = 0;
+      state.shakeTimer = 0;
+      state.lane = 0;
+      state.playerLaneX = 0;
+      closePoiGuide();
+
+      // 雲朵
+      state.clouds = Array.from({ length: 5 }, (_, i) => ({
+        x: i * 210 + Math.random() * 70,
+        y: 26 + Math.random() * 55,
+        scale: 0.65 + Math.random() * 0.65,
+        speed: 6 + Math.random() * 8
+      }));
+
+      // 4 個專屬動態導覽景物，平均分佈於道路左右兩側不同深度 z
+      state.roadsidePois = v.pois.map((poi, idx) => ({
+        poi,
+        side: idx % 2 === 0 ? -1 : 1, // 左右交替出現
+        z: 0.14 + idx * 0.22,
+        phase: Math.random() * Math.PI * 2,
+        photographed: false
+      }));
+
+      // 兩旁豐富景物與動物 (不再只有單調的樹！)
+      state.bgProps = [];
+      for (let i = 0; i < 14; i++) {
+        state.bgProps.push({
+          side: i % 2 === 0 ? -1 : 1,
+          z: (i / 14) + Math.random() * 0.04,
+          variant: i % 5,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+
+      // 道路上的動態物件：摩托車/特斯拉為車流，牛車/Safari 為路上的可愛動物！
+      if (v.id === 'scooter' || v.id === 'tesla') {
+        spawnTrafficCar(0.18);
+        spawnTrafficCar(0.48);
+        if (v.id === 'scooter') spawnTrafficCar(0.70);
+      } else if (v.id === 'oxcart' || v.id === 'safari') {
+        spawnRoadAnimal(0.20);
+        spawnRoadAnimal(0.52);
+        spawnRoadAnimal(0.74);
+      }
+    }
+
+    function spawnRoadAnimal(startZ = 0.04) {
+      const v = VEHICLES[state.currentIndex];
+      const pool =
+        v.id === 'oxcart'
+          ? [
+              { emoji: '🦆', name: '小鴨' },
+              { emoji: '🐓', name: '放山雞' },
+              { emoji: '🐕', name: '小黃狗' },
+              { emoji: '🐐', name: '小山羊' }
+            ]
+          : [
+              { emoji: '🦓', name: '斑馬' },
+              { emoji: '🐘', name: '大象' },
+              { emoji: '🦏', name: '犀牛' },
+              { emoji: '🦒', name: '長頸鹿' },
+              { emoji: '🦌', name: '羚羊' }
+            ];
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      const lanes = [-1, 0, 1];
+      const lane = lanes[Math.floor(Math.random() * lanes.length)];
+      state.roadAnimals.push({
+        z: startZ,
+        lane,
+        emoji: pick.emoji,
+        name: pick.name,
+        phase: Math.random() * Math.PI * 2,
+        passed: false,
+        photographed: false,
+        hopped: 0
+      });
+    }
+
+    function spawnTrafficCar(startZ = 0.04) {
+      const v = VEHICLES[state.currentIndex];
+      const colors =
+        v.id === 'tesla'
+          ? ['#38bdf8', '#818cf8', '#e2e8f0', '#94a3b8', '#c084fc']
+          : ['#ef4444', '#3b82f6', '#eab308', '#10b981', '#f8fafc', '#64748b'];
+      const lanes = [-1, 0, 1];
+      const lane = lanes[Math.floor(Math.random() * lanes.length)];
+      state.trafficCars.push({
+        z: startZ,
+        lane,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        speedFactor: 0.45 + Math.random() * 0.25,
+        passed: false,
+        hit: false,
+        honked: 0
+      });
+    }
+
+    // =========================================================================
+    // 7. 車款切換與互動操控邏輯
+    // =========================================================================
+    function selectVehicle(index) {
+      state.currentIndex = (index + VEHICLES.length) % VEHICLES.length;
+      state.autopilot = false;
+      SoundFX.switchCar();
+      if (SoundFX.bgmPlaying) SoundFX.startBgm();
+      initSceneEntities();
+      updateUI();
+      const v = VEHICLES[state.currentIndex];
+      showToast(`已切換至 ${v.emoji} ${v.name}（${v.scenarioName}）`);
+    }
+
+    function moveLane(dir) {
+      const nextLane = Math.max(-1, Math.min(1, state.lane + dir));
+      if (nextLane !== state.lane) {
+        state.lane = nextLane;
+        if (state.autopilot) {
+          state.autopilot = false;
+          updateUI();
+          showToast('已接手手動駕駛');
+        }
+        SoundFX.playTone(dir < 0 ? 360 : 440, 0.06, 'sine', 0.06);
+      }
+    }
+
+    function triggerPrimaryAction() {
+      const v = VEHICLES[state.currentIndex];
+      const proj = projectZ(0.84);
+      const px = proj.vanishX + state.playerLaneX * (proj.roadHalfW * 0.62);
+
+      if (v.id === 'oxcart') {
+        SoundFX.oxBell();
+        state.scores.oxcart += 3;
+        els.hudScoreValue.textContent = state.scores.oxcart;
+        addFloatingText(px, proj.y - 45, '🔔 叮鈴鈴～田野好愜意 +3', '#fef08a');
+        state.roadAnimals.forEach((a) => {
+          if (a.z > 0.2 && a.z < 0.9) a.hopped = 0.8;
+        });
+      } else if (v.id === 'scooter') {
+        SoundFX.scooterHorn();
+        addFloatingText(px, proj.y - 45, '📢 叭叭！借過一下！', '#fdba74');
+        state.trafficCars.forEach((car) => {
+          if (car.z > 0.25 && car.z < 0.92) car.honked = 1.0;
+        });
+      } else if (v.id === 'safari') {
+        SoundFX.cameraShutter();
+        els.flashOverlay.classList.remove('camera-flash');
+        void els.flashOverlay.offsetWidth;
+        els.flashOverlay.classList.add('camera-flash');
+
+        let snapped = 0;
+        state.roadAnimals.forEach((a) => {
+          if (!a.photographed && a.z > 0.16 && a.z < 0.96) {
+            a.photographed = true;
+            snapped++;
+          }
+        });
+        state.roadsidePois.forEach((item) => {
+          if (!item.photographed && item.z > 0.16 && item.z < 0.96) {
+            item.photographed = true;
+            snapped++;
+          }
+        });
+
+        const gain = snapped > 0 ? snapped : 1;
+        state.scores.safari += gain;
+        els.hudScoreValue.textContent = state.scores.safari;
+        addFloatingText(
+          px,
+          proj.y - 48,
+          snapped > 0 ? `📸 喀擦！拍到 ${snapped} 隻動物！` : '📸 拍下草原風景 +1',
+          '#fde047'
+        );
+      } else if (v.id === 'tesla') {
+        state.autopilot = !state.autopilot;
+        SoundFX.teslaChime();
+        updateUI();
+        showToast(state.autopilot ? '🤖 Autopilot 自動輔助駕駛已啟動' : '🖐️ 已切換回手動駕駛');
+      }
+    }
+
+    function triggerBoostAction() {
+      const v = VEHICLES[state.currentIndex];
+      state.boostTimer = 2.2;
+      SoundFX.boost();
+      const proj = projectZ(0.84);
+      const px = proj.vanishX + state.playerLaneX * (proj.roadHalfW * 0.62);
+      const labels = {
+        oxcart: '🌾 輕拍牛背，精神抖擻！',
+        scooter: '💨 全力催油門！',
+        safari: '🏜️ 四輪驅動越野衝刺！',
+        tesla: '⚡ Plaid 狂暴加速模式！'
+      };
+      addFloatingText(px, proj.y - 40, labels[v.id] || '⚡ 加速！', '#67e8f9');
+    }
+
+    // =========================================================================
+    // 8. 遊戲更新邏輯 (Update Loop)
+    // =========================================================================
+    function update(dt) {
+      const v = VEHICLES[state.currentIndex];
+      state.time += dt;
+
+      if (state.boostTimer > 0) state.boostTimer = Math.max(0, state.boostTimer - dt);
+      if (state.shakeTimer > 0) state.shakeTimer = Math.max(0, state.shakeTimer - dt);
+
+      // 即時車速與 3D 透視推進速度 (依四種車種拉出鮮明的速度層次)
+      const speedKmh = state.boostTimer > 0 ? v.boostSpeed : v.baseSpeed;
+      const displaySpeed = Math.max(0, Math.round(speedKmh + Math.sin(state.time * 4) * 1.5));
+      els.hudSpeed.textContent = `${displaySpeed} km/h`;
+
+      const sceneSpeedMap = {
+        oxcart: 0.085,
+        safari: 0.175,
+        scooter: 0.255,
+        tesla: 0.365
+      };
+      const baseZSpeed = sceneSpeedMap[v.id] || 0.16;
+      const zSpeed = baseZSpeed * (state.boostTimer > 0 ? 1.55 : 1.0);
+      state.roadProgress += zSpeed * 2.5 * dt;
+      state.playerLaneX += (state.lane - state.playerLaneX) * Math.min(1, dt * 8);
+
+      // 更新雲朵
+      state.clouds.forEach((c) => {
+        c.x += c.speed * dt;
+        if (c.x > canvasW + 80) c.x = -80;
+      });
+
+      // 更新四大動態導覽景物 (POIs)
+      state.roadsidePois.forEach((item) => {
+        item.z += zSpeed * 0.58 * dt;
+        item.phase += dt * 3.0;
+        if (item.z > 1.15) {
+          item.z = 0.02 + Math.random() * 0.05;
+          item.photographed = false;
+        }
+      });
+
+      // 更新兩旁裝飾物 (樹、動物、路燈、建築)
+      state.bgProps.forEach((p) => {
+        p.z += zSpeed * 0.62 * dt;
+        p.phase += dt * 3.5;
+        if (p.z > 1.12) {
+          p.z = 0.02 + Math.random() * 0.04;
+        }
+      });
+
+      // 牛車自動累積悠閒指數
+      if (v.id === 'oxcart' && Math.random() < dt * 0.65) {
+        state.scores.oxcart += 1;
+        els.hudScoreValue.textContent = state.scores.oxcart;
+      }
+
+      // 道路上的動態動物邏輯 (牛車 & Safari 越野車)
+      if (v.id === 'oxcart' || v.id === 'safari') {
+        for (let i = state.roadAnimals.length - 1; i >= 0; i--) {
+          const a = state.roadAnimals[i];
+          a.z += zSpeed * 0.55 * dt;
+          a.phase += dt * 5.2;
+          if (a.hopped > 0) a.hopped = Math.max(0, a.hopped - dt * 2.2);
+
+          // 接近玩家時若同車道，動物可愛地往旁讓開
+          if (a.z > 0.76 && a.z < 0.90 && Math.abs(a.lane - state.playerLaneX) < 0.52) {
+            if (a.hopped <= 0) {
+              a.hopped = 1.0;
+              SoundFX.playTone(v.id === 'oxcart' ? 620 : 320, 0.12, 'triangle', 0.08, 420);
+              const px = canvasW * 0.5 + state.playerLaneX * (canvasW * 0.22);
+              addFloatingText(px, canvasH * 0.70, `${a.emoji} 禮讓${a.name}！`, '#fef08a');
+              a.lane += a.lane >= 0 ? 0.85 : -0.85;
+            }
+          }
+
+          // 順利從旁經過並賞動物加分
+          if (!a.passed && a.z > 0.92) {
+            a.passed = true;
+            if (v.id === 'oxcart') {
+              state.scores.oxcart += 2;
+              els.hudScoreValue.textContent = state.scores.oxcart;
+            }
+          }
+
+          if (a.z > 1.16) state.roadAnimals.splice(i, 1);
+        }
+
+        if (state.roadAnimals.length < 3) {
+          const farthestZ = state.roadAnimals.reduce((minZ, a) => Math.min(minZ, a.z), 1);
+          if (farthestZ > 0.28) spawnRoadAnimal(0.03);
+        }
+      }
+
+      // 車流與閃避邏輯 (摩托車 & 特斯拉)
+      if (v.id === 'scooter' || v.id === 'tesla') {
+        // Tesla Autopilot 自動掃描避障
+        if (v.id === 'tesla' && state.autopilot) {
+          const danger = state.trafficCars.find(
+            (car) => car.lane === state.lane && car.z > 0.30 && car.z < 0.80
+          );
+          if (danger) {
+            const safeLane = [-1, 0, 1].find(
+              (l) => !state.trafficCars.some((c) => c.lane === l && c.z > 0.25 && c.z < 0.85)
+            );
+            if (safeLane !== undefined) state.lane = safeLane;
+          }
+        }
+
+        for (let i = state.trafficCars.length - 1; i >= 0; i--) {
+          const car = state.trafficCars[i];
+          car.z += zSpeed * car.speedFactor * dt;
+          if (car.honked > 0) car.honked = Math.max(0, car.honked - dt * 1.6);
+
+          // 碰撞偵測
+          if (!car.hit && car.z > 0.78 && car.z < 0.90 && Math.abs(car.lane - state.playerLaneX) < 0.52) {
+            car.hit = true;
+            state.shakeTimer = 0.28;
+            SoundFX.bump();
+            const px = canvasW * 0.5 + state.playerLaneX * (canvasW * 0.22);
+            addFloatingText(px, canvasH * 0.70, '💥 差點擦撞！小心換道', '#fca5a5');
+          }
+
+          // 成功超車加分
+          if (!car.passed && car.z > 0.92) {
+            car.passed = true;
+            if (!car.hit) {
+              state.scores[v.id] += v.id === 'scooter' ? 1 : 5;
+              els.hudScoreValue.textContent = state.scores[v.id];
+            }
+          }
+
+          if (car.z > 1.16) state.trafficCars.splice(i, 1);
+        }
+
+        const maxCars = v.id === 'scooter' ? 3 : 2;
+        if (state.trafficCars.length < maxCars) {
+          const farthestZ = state.trafficCars.reduce((minZ, c) => Math.min(minZ, c.z), 1);
+          if (farthestZ > 0.28) spawnTrafficCar(0.03);
+        }
+
+        // Tesla 純電巡航分數
+        if (v.id === 'tesla' && Math.random() < dt * 1.1) {
+          state.scores.tesla += 1;
+          els.hudScoreValue.textContent = state.scores.tesla;
+        }
+      }
+
+      // 產生動態粒子 (揚塵 / 加速尾焰)
+      if (state.boostTimer > 0 || Math.random() < dt * 10) {
+        const proj = projectZ(0.88);
+        const px = proj.vanishX + state.playerLaneX * (proj.roadHalfW * 0.62);
+        const color =
+          v.id === 'tesla'
+            ? 'rgba(34, 211, 238, 0.75)'
+            : v.id === 'scooter'
+            ? 'rgba(251, 146, 60, 0.7)'
+            : 'rgba(217, 179, 130, 0.65)';
+        state.particles.push({
+          x: px + (Math.random() - 0.5) * 32,
+          y: proj.y + 8,
+          vx: (Math.random() - 0.5) * 28,
+          vy: 25 + Math.random() * 35,
+          size: 2 + Math.random() * 3,
+          color,
+          life: 0.55
+        });
+      }
+
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const p = state.particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) state.particles.splice(i, 1);
+      }
+
+      // 更新浮動提示文字
+      for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+        const ft = state.floatingTexts[i];
+        ft.y -= 32 * dt;
+        ft.life -= dt * 0.85;
+        if (ft.life <= 0) state.floatingTexts.splice(i, 1);
+      }
+    }
+
+    // =========================================================================
+    // 9. 場景與 3D 透視物件繪製 (精緻手繪 Canvas 向量插畫)
+    // =========================================================================
+    function drawCloud(x, y, s) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.beginPath();
+      ctx.arc(x, y, 16 * s, 0, Math.PI * 2);
+      ctx.arc(x + 14 * s, y - 4 * s, 20 * s, 0, Math.PI * 2);
+      ctx.arc(x + 30 * s, y, 15 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function drawSkyAndGround(v) {
+      const { horizonY, vanishX, roadTopHalfW, roadBottomHalfW } = getPerspectiveParams();
+
+      // 1. 天空漸層
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+      if (v.id === 'oxcart') {
+        skyGrad.addColorStop(0, '#38bdf8');
+        skyGrad.addColorStop(1, '#bae6fd');
+      } else if (v.id === 'scooter') {
+        skyGrad.addColorStop(0, '#fb923c');
+        skyGrad.addColorStop(1, '#fed7aa');
+      } else if (v.id === 'safari') {
+        skyGrad.addColorStop(0, '#f97316');
+        skyGrad.addColorStop(1, '#fef08a');
+      } else {
+        skyGrad.addColorStop(0, '#020617');
+        skyGrad.addColorStop(1, '#1e1b4b');
+      }
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, canvasW, horizonY);
+
+      // 太陽 / 月亮 / 星空與遠山
+      if (v.id === 'tesla') {
+        ctx.fillStyle = '#e0f2fe';
+        for (let i = 0; i < 24; i++) {
+          const sx = (i * 97) % canvasW;
+          const sy = (i * 43) % (horizonY * 0.78);
+          ctx.fillRect(sx, sy, 2, 2);
+        }
+        // 遠景摩天大樓剪影
+        ctx.fillStyle = '#0f172a';
+        for (let bx = 0; bx < canvasW; bx += 42) {
+          const bh = 25 + ((bx * 17) % 55);
+          ctx.fillRect(bx, horizonY - bh, 34, bh);
+          ctx.fillStyle = '#22d3ee';
+          ctx.fillRect(bx + 8, horizonY - bh + 8, 4, 4);
+          ctx.fillRect(bx + 20, horizonY - bh + 18, 4, 4);
+          ctx.fillStyle = '#0f172a';
+        }
+      } else {
+        // 太陽
+        ctx.fillStyle = v.id === 'safari' ? '#fef08a' : 'rgba(255, 251, 235, 0.9)';
+        ctx.beginPath();
+        ctx.arc(canvasW * 0.76, horizonY * 0.38, v.id === 'safari' ? 28 : 20, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 雲朵
+        state.clouds.forEach((c) => drawCloud(c.x, c.y, c.scale));
+
+        // 遠山 / 城市天際線
+        ctx.fillStyle =
+          v.id === 'oxcart' ? '#4d7c0f' : v.id === 'safari' ? '#b45309' : '#9a3412';
+        ctx.beginPath();
+        ctx.moveTo(0, horizonY);
+        for (let mx = 0; mx <= canvasW + 60; mx += 60) {
+          const mh = 18 + Math.sin(mx * 0.015) * 14 + Math.cos(mx * 0.03) * 8;
+          ctx.lineTo(mx, horizonY - mh);
+        }
+        ctx.lineTo(canvasW, horizonY);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 2. 兩側地面漸層
+      const groundGrad = ctx.createLinearGradient(0, horizonY, 0, canvasH);
+      if (v.id === 'oxcart') {
+        groundGrad.addColorStop(0, '#84cc16');
+        groundGrad.addColorStop(1, '#4d7c0f');
+      } else if (v.id === 'scooter') {
+        groundGrad.addColorStop(0, '#64748b');
+        groundGrad.addColorStop(1, '#334155');
+      } else if (v.id === 'safari') {
+        groundGrad.addColorStop(0, '#eab308');
+        groundGrad.addColorStop(1, '#a16207');
+      } else {
+        groundGrad.addColorStop(0, '#0f172a');
+        groundGrad.addColorStop(1, '#020617');
+      }
+      ctx.fillStyle = groundGrad;
+      ctx.fillRect(0, horizonY, canvasW, canvasH - horizonY);
+
+      // 3. 3D 透視道路梯形
+      ctx.fillStyle =
+        v.id === 'oxcart'
+          ? '#a16207'
+          : v.id === 'safari'
+          ? '#92400e'
+          : v.id === 'scooter'
+          ? '#1e293b'
+          : '#090d16';
+      ctx.beginPath();
+      ctx.moveTo(vanishX - roadTopHalfW, horizonY);
+      ctx.lineTo(vanishX + roadTopHalfW, horizonY);
+      ctx.lineTo(vanishX + roadBottomHalfW, canvasH);
+      ctx.lineTo(vanishX - roadBottomHalfW, canvasH);
+      ctx.closePath();
+      ctx.fill();
+
+      // 道路兩側邊線
+      ctx.strokeStyle =
+        v.id === 'tesla'
+          ? '#22d3ee'
+          : v.id === 'scooter'
+          ? '#f8fafc'
+          : 'rgba(254, 243, 199, 0.55)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(vanishX - roadTopHalfW, horizonY);
+      ctx.lineTo(vanishX - roadBottomHalfW, canvasH);
+      ctx.moveTo(vanishX + roadTopHalfW, horizonY);
+      ctx.lineTo(vanishX + roadBottomHalfW, canvasH);
+      ctx.stroke();
+
+      // 4. 動態透視車道標線 (三線道分隔虛線)
+      const segments = 14;
+      const offset = state.roadProgress % 1;
+      for (let i = 0; i < segments; i++) {
+        const z1 = (i + offset) / segments;
+        const z2 = (i + offset + 0.45) / segments;
+        if (z2 > 1.05) continue;
+
+        const p1 = projectZ(z1);
+        const p2 = projectZ(z2);
+
+        ctx.strokeStyle =
+          v.id === 'tesla'
+            ? 'rgba(56, 189, 248, 0.65)'
+            : v.id === 'scooter'
+            ? 'rgba(255, 255, 255, 0.7)'
+            : 'rgba(254, 240, 138, 0.32)';
+        ctx.lineWidth = Math.max(1.2, 3 * p1.scale);
+
+        [-0.33, 0.33].forEach((laneDivider) => {
+          ctx.beginPath();
+          ctx.moveTo(p1.vanishX + laneDivider * p1.roadHalfW, p1.y);
+          ctx.lineTo(p2.vanishX + laneDivider * p2.roadHalfW, p2.y);
+          ctx.stroke();
+        });
+      }
+
+      // Tesla Autopilot 啟動時的科技掃描導引光束
+      if (v.id === 'tesla' && state.autopilot) {
+        const pNear = projectZ(0.84);
+        const pFar = projectZ(0.25);
+        const nearX = pNear.vanishX + state.playerLaneX * (pNear.roadHalfW * 0.62);
+        const farX = pFar.vanishX + state.lane * (pFar.roadHalfW * 0.62);
+
+        const beamGrad = ctx.createLinearGradient(0, pNear.y, 0, pFar.y);
+        beamGrad.addColorStop(0, 'rgba(34, 211, 238, 0.38)');
+        beamGrad.addColorStop(1, 'rgba(34, 211, 238, 0.02)');
+        ctx.fillStyle = beamGrad;
+        ctx.beginPath();
+        ctx.moveTo(nearX - 28, pNear.y);
+        ctx.lineTo(nearX + 28, pNear.y);
+        ctx.lineTo(farX + 10, pFar.y);
+        ctx.lineTo(farX - 10, pFar.y);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    function drawArtIllustration(id, s, phase) {
+      ctx.save();
+      ctx.scale(s, s);
+      const t = phase;
+
+      switch (id) {
+        // --- 鄉間小路 4 大導覽 ---
+        case 'egret': {
+          // 優雅白鷺鷥 (展翅與修長雙腿)
+          const flap = Math.sin(t * 2.4) * 8;
+          ctx.strokeStyle = '#1e293b';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-3, 0); ctx.lineTo(-4, 14);
+          ctx.moveTo(3, 0); ctx.lineTo(5, 14);
+          ctx.stroke();
+          // 翅膀
+          ctx.fillStyle = '#f1f5f9';
+          ctx.beginPath();
+          ctx.moveTo(-2, -10);
+          ctx.quadraticCurveTo(-24, -24 + flap, -28, -8 + flap);
+          ctx.quadraticCurveTo(-14, -4, -2, -6);
+          ctx.fill();
+          // 身體與S型長頸
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.ellipse(0, -8, 12, 7, -0.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 4.5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(8, -10);
+          ctx.bezierCurveTo(16, -16, 6, -26, 13, -31);
+          ctx.stroke();
+          // 黃色長喙與黑眼
+          ctx.fillStyle = '#f59e0b';
+          ctx.beginPath();
+          ctx.moveTo(14, -32); ctx.lineTo(25, -29); ctx.lineTo(14, -28);
+          ctx.fill();
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath(); ctx.arc(13, -31, 1.3, 0, Math.PI * 2); ctx.fill();
+          break;
+        }
+        case 'sparrow': {
+          // 可愛麻雀 (蓬鬆棕羽與白頰黑斑)
+          const hop = Math.abs(Math.sin(t * 3.2)) * 4;
+          ctx.translate(0, -hop);
+          ctx.strokeStyle = '#78350f';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(-3, 4); ctx.lineTo(-4, 12);
+          ctx.moveTo(3, 4); ctx.lineTo(4, 12);
+          ctx.stroke();
+          // 尾巴
+          ctx.fillStyle = '#78350f';
+          ctx.beginPath();
+          ctx.moveTo(-10, -2); ctx.lineTo(-22, -10); ctx.lineTo(-19, -2);
+          ctx.fill();
+          // 圓滾身體
+          ctx.fillStyle = '#f5f5f4';
+          ctx.beginPath(); ctx.ellipse(0, -4, 13, 10, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#b45309';
+          ctx.beginPath(); ctx.arc(0, -6, 12, Math.PI, 0); ctx.fill();
+          // 頭頂栗色與臉頰黑點
+          ctx.fillStyle = '#7c2d12';
+          ctx.beginPath(); ctx.arc(8, -13, 8, Math.PI, 0); ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.arc(9, -11, 5.5, 0, Math.PI); ctx.fill();
+          ctx.fillStyle = '#1c1917';
+          ctx.beginPath(); ctx.arc(9, -10, 2, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(12, -13, 1.5, 0, Math.PI * 2); ctx.fill();
+          // 小尖嘴
+          ctx.fillStyle = '#334155';
+          ctx.beginPath(); ctx.moveTo(15, -13); ctx.lineTo(21, -11); ctx.lineTo(15, -9); ctx.fill();
+          break;
+        }
+        case 'rice': {
+          // 金黃飽滿稻穗叢
+          const sway = Math.sin(t * 2.0) * 5;
+          [-8, 0, 8].forEach((ox, idx) => {
+            ctx.strokeStyle = '#65a30d';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.moveTo(ox, 12);
+            ctx.quadraticCurveTo(ox + sway * 0.5, -6, ox + sway + (idx - 1) * 5, -24);
+            ctx.stroke();
+            // 飽滿金黃穀粒
+            ctx.fillStyle = '#facc15';
+            for (let g = 0; g < 5; g++) {
+              const gx = ox + sway * (0.6 + g * 0.1) + (idx - 1) * 4 + (g % 2 === 0 ? -3 : 3);
+              const gy = -12 - g * 3.5;
+              ctx.beginPath();
+              ctx.ellipse(gx, gy, 3.5, 2, 0.4, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          });
+          break;
+        }
+        case 'scarecrow': {
+          // 戴斗笠的田野稻草人
+          const tilt = Math.sin(t * 1.8) * 0.08;
+          ctx.rotate(tilt);
+          // 木樁與橫木
+          ctx.strokeStyle = '#78350f';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(0, 14); ctx.lineTo(0, -24);
+          ctx.moveTo(-18, -12); ctx.lineTo(18, -12);
+          ctx.stroke();
+          // 格子衫
+          ctx.fillStyle = '#2563eb';
+          ctx.beginPath();
+          ctx.roundRect(-10, -16, 20, 18, 3);
+          ctx.fill();
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(-10, -9, 20, 3);
+          // 稻草手與頭
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath(); ctx.arc(0, -23, 7, 0, Math.PI * 2); ctx.fill();
+          // 斗笠
+          ctx.fillStyle = '#d97706';
+          ctx.beginPath();
+          ctx.moveTo(-16, -26); ctx.lineTo(0, -36); ctx.lineTo(16, -26);
+          ctx.closePath();
+          ctx.fill();
+          break;
+        }
+
+        // --- 尖峰車流 4 大導覽 ---
+        case 'trafficlight': {
+          // 台灣都會紅綠燈號誌
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(-2.5, -10, 5, 24);
+          ctx.fillStyle = '#1e293b';
+          ctx.beginPath(); ctx.roundRect(-9, -38, 18, 30, 5); ctx.fill();
+          const activeIdx = Math.floor(t * 1.2) % 3;
+          const lights = ['#ef4444', '#facc15', '#22c55e'];
+          lights.forEach((col, i) => {
+            ctx.fillStyle = activeIdx === i ? col : '#334155';
+            if (activeIdx === i) { ctx.shadowColor = col; ctx.shadowBlur = 8; }
+            ctx.beginPath(); ctx.arc(0, -31 + i * 8, 3.2, 0, Math.PI * 2); ctx.fill();
+            ctx.shadowBlur = 0;
+          });
+          break;
+        }
+        case 'boba': {
+          // 台灣黑糖珍奶攤車
+          ctx.fillStyle = '#92400e';
+          ctx.fillRect(-16, -8, 32, 20);
+          // 條紋遮陽棚
+          ctx.fillStyle = '#f97316';
+          ctx.beginPath(); ctx.moveTo(-20, -22); ctx.lineTo(20, -22); ctx.lineTo(17, -14); ctx.lineTo(-17, -14); ctx.fill();
+          // 巨無霸珍奶招牌杯
+          ctx.fillStyle = '#fef3c7';
+          ctx.beginPath(); ctx.roundRect(-6, -36, 12, 14, 2); ctx.fill();
+          ctx.fillStyle = '#78350f';
+          ctx.beginPath(); ctx.arc(-2, -25, 1.5, 0, Math.PI * 2); ctx.arc(2, -25, 1.5, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(2, -36); ctx.lineTo(5, -42); ctx.stroke();
+          break;
+        }
+        case 'busstop': {
+          // 智慧公車站牌與候車亭
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(-16, -28, 3, 40);
+          ctx.fillRect(13, -28, 3, 40);
+          ctx.fillStyle = '#0284c7';
+          ctx.beginPath(); ctx.roundRect(-19, -32, 38, 6, 3); ctx.fill();
+          // 圓形公車站牌
+          ctx.fillStyle = '#f8fafc';
+          ctx.beginPath(); ctx.arc(14, -20, 7, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2; ctx.stroke();
+          ctx.fillStyle = '#0f172a'; ctx.fillRect(-10, -4, 20, 4);
+          break;
+        }
+        case 'mart': {
+          // 24H 燈火通明便利商店
+          ctx.fillStyle = '#f8fafc';
+          ctx.beginPath(); ctx.roundRect(-20, -32, 40, 44, 4); ctx.fill();
+          // 經典三色招牌條紋
+          ctx.fillStyle = '#f97316'; ctx.fillRect(-20, -32, 40, 4);
+          ctx.fillStyle = '#16a34a'; ctx.fillRect(-20, -28, 40, 4);
+          ctx.fillStyle = '#ef4444'; ctx.fillRect(-20, -24, 40, 3);
+          // 玻璃自動門與暖光
+          ctx.fillStyle = '#bae6fd';
+          ctx.fillRect(-14, -16, 28, 26);
+          ctx.fillStyle = '#fef08a';
+          ctx.fillRect(-10, -12, 20, 10);
+          break;
+        }
+
+        // --- 非洲草原 4 大導覽 ---
+        case 'giraffe': {
+          // 優雅長頸鹿 (斑紋長頸與小鹿角)
+          const nod = Math.sin(t * 1.8) * 3;
+          ctx.fillStyle = '#f59e0b';
+          // 四肢與身體
+          ctx.fillRect(-10, -4, 3.5, 16);
+          ctx.fillRect(4, -4, 3.5, 16);
+          ctx.beginPath(); ctx.ellipse(-2, -8, 12, 7, -0.15, 0, Math.PI * 2); ctx.fill();
+          // 長脖子與頭
+          ctx.beginPath();
+          ctx.moveTo(4, -10); ctx.lineTo(12 + nod, -36); ctx.lineTo(17 + nod, -35); ctx.lineTo(10, -8);
+          ctx.fill();
+          ctx.beginPath(); ctx.ellipse(16 + nod, -36, 6, 3.8, 0.2, 0, Math.PI * 2); ctx.fill();
+          // 棕色斑點
+          ctx.fillStyle = '#92400e';
+          ctx.beginPath(); ctx.arc(-4, -9, 2.5, 0, Math.PI * 2); ctx.arc(2, -7, 2, 0, Math.PI * 2);
+          ctx.arc(9 + nod * 0.5, -22, 2, 0, Math.PI * 2); ctx.arc(11 + nod * 0.8, -29, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        }
+        case 'elephant': {
+          // 龐大非洲象 (扇形大耳與上揚象鼻)
+          const trunkSwing = Math.sin(t * 2.2) * 4;
+          ctx.fillStyle = '#64748b';
+          ctx.fillRect(-14, -4, 5, 16);
+          ctx.fillRect(4, -4, 5, 16);
+          ctx.beginPath(); ctx.ellipse(-4, -10, 16, 11, 0, 0, Math.PI * 2); ctx.fill();
+          // 頭部與大耳朵
+          ctx.beginPath(); ctx.arc(11, -14, 9, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#475569';
+          ctx.beginPath(); ctx.ellipse(7, -14, 6, 8, -0.2, 0, Math.PI * 2); ctx.fill();
+          // 靈活長鼻與象牙
+          ctx.strokeStyle = '#64748b'; ctx.lineWidth = 4.5; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(18, -13); ctx.quadraticCurveTo(25, -6, 22 + trunkSwing, -18); ctx.stroke();
+          ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(16, -9); ctx.quadraticCurveTo(22, -7, 24, -11); ctx.stroke();
+          break;
+        }
+        case 'zebra': {
+          // 黑白條紋斑馬
+          const step = Math.sin(t * 3.0) * 2.5;
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(-10, -3 + step, 3.5, 14);
+          ctx.fillRect(6, -3 - step, 3.5, 14);
+          ctx.beginPath(); ctx.ellipse(-1, -8, 14, 8, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.moveTo(8, -10); ctx.lineTo(14, -22); ctx.lineTo(20, -18); ctx.lineTo(12, -6); ctx.fill();
+          // 黑色條紋
+          ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.2;
+          [-8, -3, 2, 7].forEach((sx) => {
+            ctx.beginPath(); ctx.moveTo(sx, -15); ctx.lineTo(sx - 1, -2); ctx.stroke();
+          });
+          break;
+        }
+        case 'lion': {
+          // 威風非洲獅 (蓬鬆金棕鬃毛)
+          ctx.fillStyle = '#eab308';
+          ctx.fillRect(-12, -3, 4, 14);
+          ctx.fillRect(5, -3, 4, 14);
+          ctx.beginPath(); ctx.ellipse(-3, -8, 14, 8, 0, 0, Math.PI * 2); ctx.fill();
+          // 鬃毛與獅頭
+          ctx.fillStyle = '#92400e';
+          ctx.beginPath(); ctx.arc(11, -13, 11, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath(); ctx.arc(13, -13, 6.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#1c1917';
+          ctx.beginPath(); ctx.arc(15, -14, 1.3, 0, Math.PI * 2); ctx.arc(18, -12, 1.5, 0, Math.PI * 2); ctx.fill();
+          break;
+        }
+
+        // --- 摩天大城市 4 大導覽 ---
+        case 'skyscraper': {
+          // 霓虹玻璃帷幕摩天大樓
+          ctx.fillStyle = '#0f172a';
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.rect(-15, -42, 30, 54); ctx.fill(); ctx.stroke();
+          // 塔尖天線
+          ctx.beginPath(); ctx.moveTo(0, -42); ctx.lineTo(0, -52); ctx.stroke();
+          // 科技感發光窗格
+          for (let wy = -36; wy < 6; wy += 7) {
+            ctx.fillStyle = (wy + Math.floor(t * 2)) % 2 === 0 ? '#22d3ee' : '#818cf8';
+            ctx.fillRect(-10, wy, 7, 3);
+            ctx.fillRect(3, wy, 7, 3);
+          }
+          break;
+        }
+        case 'supercharger': {
+          // Tesla 未來超級充電站
+          ctx.fillStyle = '#f8fafc';
+          ctx.beginPath(); ctx.roundRect(-12, -32, 24, 44, 6); ctx.fill();
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath(); ctx.roundRect(-7, -26, 14, 24, 3); ctx.fill();
+          // 呼吸脈動青藍光環
+          const pulse = 0.6 + Math.sin(t * 4) * 0.4;
+          ctx.strokeStyle = `rgba(34, 211, 238, ${pulse})`;
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(-7, -26, 14, 24);
+          // 閃電符號
+          ctx.fillStyle = '#22d3ee';
+          ctx.beginPath(); ctx.moveTo(1, -20); ctx.lineTo(-4, -13); ctx.lineTo(0, -13); ctx.lineTo(-2, -7); ctx.lineTo(4, -15); ctx.lineTo(0, -15); ctx.fill();
+          break;
+        }
+        case 'skytrain': {
+          // 高架無人空中捷運
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(-24, -6, 48, 5);
+          ctx.fillRect(-4, -2, 8, 14);
+          // 流線列車車廂
+          const slide = Math.sin(t * 2.5) * 4;
+          ctx.fillStyle = '#e2e8f0';
+          ctx.beginPath(); ctx.roundRect(-20 + slide, -20, 40, 13, 6); ctx.fill();
+          ctx.fillStyle = '#06b6d4';
+          ctx.fillRect(-15 + slide, -16, 30, 5);
+          break;
+        }
+        case 'hologram': {
+          // 全息立體廣告塔
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(-10, -8, 20, 20);
+          const floatY = Math.sin(t * 3) * 3;
+          ctx.strokeStyle = '#c084fc';
+          ctx.fillStyle = 'rgba(192, 132, 252, 0.25)';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(0, -38 + floatY);
+          ctx.lineTo(14, -24 + floatY);
+          ctx.lineTo(0, -12 + floatY);
+          ctx.lineTo(-14, -24 + floatY);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          break;
+        }
+
+        // --- 額外路旁與道路動物向量插畫 ---
+        case 'duck': {
+          const waddle = Math.sin(t * 4) * 2;
+          ctx.translate(0, -Math.abs(waddle));
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.ellipse(-2, -6, 10, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(7, -13, 5.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#f97316';
+          ctx.beginPath(); ctx.ellipse(13, -12, 4.5, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath(); ctx.arc(8, -14, 1.2, 0, Math.PI * 2); ctx.fill();
+          break;
+        }
+        case 'chicken': {
+          ctx.fillStyle = '#fffbeb';
+          ctx.beginPath(); ctx.ellipse(-1, -7, 10, 7.5, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(7, -14, 5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath(); ctx.arc(6, -19, 2.5, 0, Math.PI * 2); ctx.arc(9, -18, 2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#f59e0b';
+          ctx.beginPath(); ctx.moveTo(12, -14); ctx.lineTo(16, -12); ctx.lineTo(12, -11); ctx.fill();
+          break;
+        }
+        case 'dog': {
+          ctx.fillStyle = '#d97706';
+          ctx.fillRect(-8, -3, 3, 12); ctx.fillRect(5, -3, 3, 12);
+          ctx.beginPath(); ctx.ellipse(-1, -8, 11, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(9, -14, 6, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#78350f';
+          ctx.beginPath(); ctx.ellipse(6, -14, 2.5, 4.5, 0.3, 0, Math.PI * 2); ctx.fill();
+          break;
+        }
+        case 'goat':
+        case 'sheep': {
+          ctx.fillStyle = id === 'sheep' ? '#f8fafc' : '#e7e5e4';
+          ctx.fillRect(-8, -3, 3, 12); ctx.fillRect(5, -3, 3, 12);
+          ctx.beginPath(); ctx.ellipse(-1, -8, 12, 8, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#44403c';
+          ctx.beginPath(); ctx.arc(10, -13, 5.5, 0, Math.PI * 2); ctx.fill();
+          break;
+        }
+        case 'buffalo': {
+          ctx.fillStyle = '#44403c';
+          ctx.fillRect(-11, -3, 4, 13); ctx.fillRect(6, -3, 4, 13);
+          ctx.beginPath(); ctx.ellipse(-2, -9, 14, 9, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(11, -12, 6.5, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#d6d3d1'; ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.arc(11, -16, 6, Math.PI, 0); ctx.stroke();
+          break;
+        }
+        case 'rhino': {
+          ctx.fillStyle = '#64748b';
+          ctx.fillRect(-12, -3, 4.5, 13); ctx.fillRect(6, -3, 4.5, 13);
+          ctx.beginPath(); ctx.ellipse(-2, -9, 15, 9.5, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.ellipse(12, -10, 7, 5.5, 0.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#f8fafc';
+          ctx.beginPath(); ctx.moveTo(16, -12); ctx.lineTo(22, -19); ctx.lineTo(19, -10); ctx.fill();
+          break;
+        }
+        case 'flamingo': {
+          ctx.strokeStyle = '#fb7185'; ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 14); ctx.stroke();
+          ctx.fillStyle = '#f43f5e';
+          ctx.beginPath(); ctx.ellipse(-2, -6, 9, 5.5, -0.2, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(5, -8); ctx.bezierCurveTo(12, -14, 4, -22, 10, -25); ctx.stroke();
+          break;
+        }
+        case 'antelope': {
+          ctx.fillStyle = '#d97706';
+          ctx.fillRect(-9, -3, 2.8, 14); ctx.fillRect(6, -3, 2.8, 14);
+          ctx.beginPath(); ctx.ellipse(-1, -8, 12, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(10, -16, 4.8, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#451a03'; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.moveTo(9, -20); ctx.lineTo(7, -29); ctx.moveTo(11, -20); ctx.lineTo(10, -29); ctx.stroke();
+          break;
+        }
+      }
+
+      ctx.restore();
+    }
+
+    // --- 繪製路旁背景裝飾與動物 (依深度縮放，告別單調樹木) ---
+    function drawBgProp(prop, v) {
+      if (prop.z < 0.03 || prop.z > 1.1) return;
+      const proj = projectZ(prop.z);
+      const spread = 32 + (prop.variant * 18);
+      const x = proj.vanishX + prop.side * (proj.roadHalfW + spread * proj.scale);
+      const y = proj.y;
+      const s = proj.scale;
+
+      ctx.save();
+      ctx.translate(x, y);
+
+      if (v.id === 'oxcart') {
+        if (prop.variant === 0 || prop.variant === 3) {
+          // 吃草的水牛、小鴨、雞、羊等手繪田野動物
+          const animals = ['buffalo', 'duck', 'chicken', 'sheep'];
+          const artId = animals[prop.variant % animals.length];
+          drawArtIllustration(artId, s * 1.05, prop.phase);
+        } else if (prop.variant === 1) {
+          // 金黃稻草堆 (含層次草紋)
+          ctx.fillStyle = '#eab308';
+          ctx.beginPath();
+          ctx.arc(0, -8 * s, 16 * s, Math.PI, 0);
+          ctx.fill();
+          ctx.strokeStyle = '#ca8a04';
+          ctx.lineWidth = 1.5 * s;
+          ctx.beginPath();
+          ctx.arc(0, -8 * s, 11 * s, Math.PI, 0);
+          ctx.stroke();
+        } else {
+          // 鄉間層次綠樹
+          ctx.fillStyle = '#78350f';
+          ctx.fillRect(-3 * s, -22 * s, 6 * s, 22 * s);
+          ctx.fillStyle = '#15803d';
+          ctx.beginPath(); ctx.arc(0, -28 * s, 15 * s, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#22c55e';
+          ctx.beginPath(); ctx.arc(-4 * s, -31 * s, 9 * s, 0, Math.PI * 2); ctx.fill();
+        }
+      } else if (v.id === 'safari') {
+        if (prop.variant === 0 || prop.variant === 2 || prop.variant === 4) {
+          // 草原兩旁的豐富手繪野生動物
+          const wildlife = ['zebra', 'flamingo', 'rhino', 'antelope', 'elephant'];
+          const artId = wildlife[prop.variant % wildlife.length];
+          drawArtIllustration(artId, s * 1.05, prop.phase);
+        } else {
+          // 非洲金合歡樹
+          ctx.fillStyle = '#713f12';
+          ctx.fillRect(-3 * s, -28 * s, 6 * s, 28 * s);
+          ctx.fillStyle = '#3f6212';
+          ctx.beginPath(); ctx.ellipse(0, -30 * s, 24 * s, 8 * s, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#65a30d';
+          ctx.beginPath(); ctx.ellipse(-3 * s, -32 * s, 16 * s, 5 * s, 0, 0, Math.PI * 2); ctx.fill();
+        }
+      } else if (v.id === 'scooter') {
+        // 都會街燈與騎樓招牌
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(-2 * s, -42 * s, 4 * s, 42 * s);
+        ctx.fillStyle = prop.variant % 2 === 0 ? '#f97316' : '#0ea5e9';
+        ctx.beginPath();
+        ctx.roundRect(-10 * s, -34 * s, 20 * s, 14 * s, 3 * s);
+        ctx.fill();
+      } else {
+        // 未來感霓虹路燈與光柱
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(-2.5 * s, -48 * s, 5 * s, 48 * s);
+        ctx.fillStyle = prop.variant % 2 === 0 ? '#22d3ee' : '#c084fc';
+        ctx.shadowColor = ctx.fillStyle;
+        ctx.shadowBlur = 10 * s;
+        ctx.fillRect(-7 * s, -50 * s, 14 * s, 5 * s);
+      }
+      ctx.restore();
+    }
+
+    // --- 繪製動態導覽生物 / 物品 + 清楚名稱標籤 (手繪精緻插畫) ---
+    function drawRoadsidePoi(item, v) {
+      if (item.z < 0.05 || item.z > 1.08) return;
+      const proj = projectZ(item.z);
+      const x = proj.vanishX + item.side * (proj.roadHalfW + 32 * proj.scale);
+      const bob = Math.sin(item.phase) * 4 * proj.scale;
+      const y = proj.y - 12 * proj.scale + bob;
+      const s = proj.scale;
+
+      const isFound = state.discoveredPois[v.id].has(item.poi.id);
+
+      // 記錄點擊熱區
+      if (item.z > 0.08 && item.z < 1.02) {
+        state.poiHitboxes.push({
+          x,
+          y: y - 12 * s,
+          r: Math.max(28, 36 * s),
+          poi: item.poi
+        });
+      }
+
+      ctx.save();
+      ctx.translate(x, y);
+
+      // 地面光圈底座
+      ctx.fillStyle = isFound ? 'rgba(16, 185, 129, 0.32)' : 'rgba(251, 191, 36, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(0, 6 * s, 22 * s, 8 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = isFound ? '#34d399' : '#fbbf24';
+      ctx.lineWidth = Math.max(1.5, 2.2 * s);
+      ctx.stroke();
+
+      // 手繪精緻向量景物插畫
+      drawArtIllustration(item.poi.id, s * 1.15, item.phase);
+
+      // 清楚名稱膠囊標籤
+      if (item.z > 0.12) {
+        const fontSize = Math.max(10, Math.round(13 * s));
+        ctx.font = `700 ${fontSize}px "Noto Sans TC", sans-serif`;
+        const label = item.poi.name;
+        const textW = ctx.measureText(label).width;
+        const padX = 8 * s;
+        const pillW = textW + padX * 2;
+        const pillH = fontSize + 8 * s;
+
+        ctx.fillStyle = isFound ? 'rgba(6, 95, 70, 0.92)' : 'rgba(15, 23, 42, 0.88)';
+        ctx.beginPath();
+        ctx.roundRect(-pillW / 2, -52 * s - pillH / 2, pillW, pillH, pillH / 2);
+        ctx.fill();
+
+        ctx.strokeStyle = isFound ? '#6ee7b7' : '#fcd34d';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, 0, -52 * s + 1);
+      }
+
+      ctx.restore();
+    }
+
+    // --- 繪製道路上的動態動物 (手繪向量插畫，牛車與 Safari 專屬) ---
+    function drawRoadAnimal3D(animal) {
+      if (animal.z < 0.04 || animal.z > 1.08) return;
+      const proj = projectZ(animal.z);
+      const x = proj.vanishX + animal.lane * (proj.roadHalfW * 0.62);
+      const hop = Math.abs(Math.sin(animal.phase)) * 5 * proj.scale + animal.hopped * 18 * proj.scale;
+      const y = proj.y;
+      const s = proj.scale;
+
+      const artMap = {
+        '小鴨': 'duck',
+        '放山雞': 'chicken',
+        '小黃狗': 'dog',
+        '小山羊': 'goat',
+        '斑馬': 'zebra',
+        '大象': 'elephant',
+        '犀牛': 'rhino',
+        '長頸鹿': 'giraffe',
+        '羚羊': 'antelope'
+      };
+      const artId = artMap[animal.name] || 'duck';
+
+      ctx.save();
+      ctx.translate(x, y);
+
+      // 地面陰影
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+      ctx.beginPath();
+      ctx.ellipse(0, 4 * s, 16 * s, 5 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 手繪動物本體
+      ctx.save();
+      ctx.translate(0, -6 * s - hop);
+      drawArtIllustration(artId, s * 1.1, animal.phase);
+      ctx.restore();
+
+      // 近處顯示小名稱
+      if (animal.z > 0.35) {
+        ctx.font = `700 ${Math.max(10, Math.round(11 * s))}px "Noto Sans TC", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+        ctx.fillText(animal.name, 0, -40 * s - hop);
+      }
+
+      ctx.restore();
+    }
+
+    // --- 繪製 3D 車流 (摩托車與 Tesla 專屬) ---
+    function drawTrafficCar3D(car, isTeslaScene) {
+      if (car.z < 0.04 || car.z > 1.08) return;
+      const proj = projectZ(car.z);
+      const x = proj.vanishX + car.lane * (proj.roadHalfW * 0.62);
+      const y = proj.y;
+      const s = proj.scale;
+
+      ctx.save();
+      ctx.translate(x, y);
+
+      // 陰影
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(0, 2 * s, 26 * s, 7 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 車輪
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-23 * s, -12 * s, 7 * s, 12 * s);
+      ctx.fillRect(16 * s, -12 * s, 7 * s, 12 * s);
+
+      // 車身
+      ctx.fillStyle = car.color;
+      ctx.beginPath();
+      ctx.roundRect(-24 * s, -28 * s, 48 * s, 22 * s, 6 * s);
+      ctx.fill();
+
+      // 車頂與後擋風玻璃
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.roundRect(-18 * s, -40 * s, 36 * s, 14 * s, 5 * s);
+      ctx.fill();
+
+      // 紅色尾燈
+      ctx.fillStyle = isTeslaScene ? '#f43f5e' : '#ef4444';
+      ctx.fillRect(-20 * s, -22 * s, 9 * s, 5 * s);
+      ctx.fillRect(11 * s, -22 * s, 9 * s, 5 * s);
+
+      // 被按喇叭時的驚訝記號
+      if (car.honked > 0) {
+        ctx.font = `bold ${Math.round(16 * s)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fde047';
+        ctx.fillText('❗', 0, -46 * s);
+      }
+
+      ctx.restore();
+    }
+
+    // --- 繪製玩家車款 (後上方透視背影) ---
+    function drawPlayerVehicle(v) {
+      const proj = projectZ(0.86);
+      const x = proj.vanishX + state.playerLaneX * (proj.roadHalfW * 0.62);
+      const y = proj.y;
+      const lean = (state.lane - state.playerLaneX) * 0.22;
+      const bounce = Math.sin(state.time * (state.boostTimer > 0 ? 18 : 9)) * 2.2;
+
+      ctx.save();
+      ctx.translate(x, y + bounce);
+      ctx.rotate(lean);
+
+      // 底部陰影
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(0, 8, 42, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (v.id === 'oxcart') {
+        // 前方拉車的水牛背影
+        ctx.fillStyle = '#57534e';
+        ctx.beginPath();
+        ctx.ellipse(0, -56, 22, 16, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // 牛角
+        ctx.strokeStyle = '#e7e5e4';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(-14, -68);
+        ctx.quadraticCurveTo(-28, -74, -24, -84);
+        ctx.moveTo(14, -68);
+        ctx.quadraticCurveTo(28, -74, 24, -84);
+        ctx.stroke();
+        // 木車車輪
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(-38, -22, 9, 28);
+        ctx.fillRect(29, -22, 9, 28);
+        // 木造牛車車斗與稻草
+        ctx.fillStyle = '#92400e';
+        ctx.beginPath();
+        ctx.roundRect(-30, -34, 60, 28, 6);
+        ctx.fill();
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(0, -34, 22, Math.PI, 0);
+        ctx.fill();
+      } else if (v.id === 'scooter') {
+        // 後輪
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-6, -12, 12, 20);
+        // 機車車尾
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.roundRect(-16, -34, 32, 26, 10);
+        ctx.fill();
+        // 紅色煞車燈
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(-8, -26, 16, 6);
+        // 騎士背影與安全帽
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.roundRect(-14, -58, 28, 28, 10);
+        ctx.fill();
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.arc(0, -68, 13, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (v.id === 'safari') {
+        // 越野寬胎
+        ctx.fillStyle = '#1c1917';
+        ctx.fillRect(-38, -16, 13, 22);
+        ctx.fillRect(25, -16, 13, 22);
+        // 敞篷防滾架
+        ctx.strokeStyle = '#292524';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(-26, -62, 52, 24);
+        // 越野車車體
+        ctx.fillStyle = '#d97706';
+        ctx.beginPath();
+        ctx.roundRect(-34, -40, 68, 30, 7);
+        ctx.fill();
+        // 後掛備胎
+        ctx.fillStyle = '#292524';
+        ctx.beginPath();
+        ctx.arc(0, -25, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#a8a29e';
+        ctx.beginPath();
+        ctx.arc(0, -25, 5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Tesla 後輪
+        ctx.fillStyle = '#020617';
+        ctx.fillRect(-36, -12, 12, 18);
+        ctx.fillRect(24, -12, 12, 18);
+        // 流線純電車身
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.roundRect(-35, -36, 70, 28, 12);
+        ctx.fill();
+        // 全景玻璃車頂
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.roundRect(-25, -52, 50, 18, 9);
+        ctx.fill();
+        // 貫穿式紅光 LED 尾燈
+        ctx.fillStyle = '#f43f5e';
+        ctx.shadowColor = '#f43f5e';
+        ctx.shadowBlur = 12;
+        ctx.fillRect(-29, -27, 58, 5);
+        ctx.shadowBlur = 0;
+      }
+
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 10. 主繪製函式 (Render Loop)
+    // =========================================================================
+    function render() {
+      ctx.save();
+
+      // 輕微碰撞震動效果
+      if (state.shakeTimer > 0) {
+        const mag = state.shakeTimer * 18;
+        ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+      }
+
+      ctx.clearRect(0, 0, canvasW, canvasH);
+      state.poiHitboxes = [];
+
+      const v = VEHICLES[state.currentIndex];
+
+      // 1. 繪製天空、地平線、兩側地面與透視道路
+      drawSkyAndGround(v);
+
+      // 2. 收集所有需要按深度排序的 3D 物件 (背景樹/動物/路燈、四大導覽物、車流/路上動物)
+      const renderQueue = [];
+      state.bgProps.forEach((p) => renderQueue.push({ z: p.z, type: 'bgProp', data: p }));
+      state.roadsidePois.forEach((item) => renderQueue.push({ z: item.z, type: 'poi', data: item }));
+      if (v.id === 'scooter' || v.id === 'tesla') {
+        state.trafficCars.forEach((car) => renderQueue.push({ z: car.z, type: 'car', data: car }));
+      } else {
+        state.roadAnimals.forEach((a) => renderQueue.push({ z: a.z, type: 'animal', data: a }));
+      }
+      renderQueue.push({ z: 0.86, type: 'player', data: v });
+
+      // 由遠到近排序 (z 小到大)
+      renderQueue.sort((a, b) => a.z - b.z);
+
+      // 依序繪製
+      renderQueue.forEach((entry) => {
+        if (entry.type === 'bgProp') drawBgProp(entry.data, v);
+        else if (entry.type === 'poi') drawRoadsidePoi(entry.data, v);
+        else if (entry.type === 'car') drawTrafficCar3D(entry.data, v.id === 'tesla');
+        else if (entry.type === 'animal') drawRoadAnimal3D(entry.data);
+        else if (entry.type === 'player') drawPlayerVehicle(entry.data);
+      });
+
+      // 3. 繪製粒子
+      state.particles.forEach((p) => {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // 4. 繪製浮動得分/互動文字
+      state.floatingTexts.forEach((ft) => {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, ft.life);
+        ctx.font = 'bold 15px "Noto Sans TC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#000000';
+        ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      });
+
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 10.5 情境素材拆解引擎 (純背景 GIF、車子 GIF、四大介紹物含名稱 GIF、WAV BGM)
+    // =========================================================================
+    let gifWorkerBlobUrl = null;
+    const generatedObjectUrls = [];
+
+    async function getGifWorkerUrl() {
+      if (gifWorkerBlobUrl) return gifWorkerBlobUrl;
+      const res = await fetch('https://cdnjs.cloudflare.com/ajax/libs/gif.js/0.2.0/gif.worker.js');
+      const code = await res.text();
+      const blob = new Blob([code], { type: 'application/javascript' });
+      gifWorkerBlobUrl = URL.createObjectURL(blob);
+      return gifWorkerBlobUrl;
+    }
+
+    /**
+     * 將指定繪製函式的連續影格編碼為 GIF Blob URL (支援透明去背)
+     */
+    async function encodeCanvasToGif({ width, height, frames, delay, transparent = false, drawFrameFn }) {
+      const workerScript = await getGifWorkerUrl();
+      return new Promise((resolve, reject) => {
+        const gifOptions = {
+          workers: 2,
+          quality: 10,
+          width,
+          height,
+          workerScript
+        };
+        if (transparent) {
+          // 指定純綠螢幕色鍵 (0x00FF00) 作為 GIF 透明色
+          gifOptions.transparent = 0x00ff00;
+        }
+        const gif = new GIF(gifOptions);
+
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = width;
+        offCanvas.height = height;
+        const offCtx = offCanvas.getContext('2d');
+
+        for (let f = 0; f < frames; f++) {
+          const progress = f / frames; // 0 ~ 1 無縫循環進度
+          offCtx.clearRect(0, 0, width, height);
+          if (transparent) {
+            offCtx.fillStyle = '#00ff00';
+            offCtx.fillRect(0, 0, width, height);
+          }
+          drawFrameFn(offCtx, progress, width, height);
+          gif.addFrame(offCtx, { copy: true, delay });
+        }
+
+        gif.on('finished', (blob) => {
+          const url = URL.createObjectURL(blob);
+          generatedObjectUrls.push(url);
+          resolve(url);
+        });
+        gif.on('error', reject);
+        gif.render();
+      });
+    }
+
+    /**
+     * 離線合成當前情境專屬背景音樂 (16 秒無縫循環 WAV 檔)
+     */
+    function generateBgmWavUrl(vehicleId) {
+      const cfg = BGM_CONFIGS[vehicleId] || BGM_CONFIGS.oxcart;
+      const sampleRate = 22050;
+      const stepDur = (60 / cfg.tempo) / 2;
+      const totalSteps = 32; // 兩輪 16 音符循環
+      const totalDuration = totalSteps * stepDur;
+      const totalSamples = Math.floor(sampleRate * totalDuration);
+      const buffer = new Int16Array(totalSamples);
+
+      for (let i = 0; i < totalSamples; i++) {
+        const t = i / sampleRate;
+        const step = Math.floor(t / stepDur);
+        const stepLocalT = t - step * stepDur;
+        const noteFreq = cfg.notes[step % cfg.notes.length];
+        const bassFreq = cfg.bass[Math.floor(step / 4) % cfg.bass.length];
+        const bassLocalT = t - Math.floor(step / 4) * (stepDur * 4);
+
+        let sample = 0;
+
+        // 主旋律波形與包絡線
+        if (noteFreq > 0 && stepLocalT < stepDur * 0.88) {
+          const env = Math.min(1, stepLocalT / 0.015) * Math.exp(-stepLocalT * 4.2);
+          const phase = 2 * Math.PI * noteFreq * t;
+          let waveVal = 0;
+          if (cfg.wave === 'triangle') {
+            waveVal = (2 / Math.PI) * Math.asin(Math.sin(phase));
+          } else if (cfg.wave === 'square') {
+            waveVal = Math.sin(phase) >= 0 ? 0.6 : -0.6;
+          } else if (cfg.wave === 'sawtooth') {
+            waveVal = 2 * ((noteFreq * t) % 1) - 1;
+          } else {
+            waveVal = Math.sin(phase);
+          }
+          sample += waveVal * env * 0.28;
+        }
+
+        // 低音伴奏
+        const bassEnv = Math.min(1, bassLocalT / 0.02) * Math.exp(-bassLocalT * 1.8);
+        sample += Math.sin(2 * Math.PI * bassFreq * t) * bassEnv * 0.26;
+
+        const clamped = Math.max(-1, Math.min(1, sample));
+        buffer[i] = clamped < 0 ? clamped * 32768 : clamped * 32767;
+      }
+
+      // 封裝為標準 PCM WAV 檔
+      const wavBytes = new ArrayBuffer(44 + buffer.length * 2);
+      const view = new DataView(wavBytes);
+      const writeStr = (offset, str) => {
+        for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+      };
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + buffer.length * 2, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true); // PCM
+      view.setUint16(22, 1, true); // 單聲道
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, 'data');
+      view.setUint32(40, buffer.length * 2, true);
+      for (let i = 0; i < buffer.length; i++) {
+        view.setInt16(44 + i * 2, buffer[i], true);
+      }
+
+      const blob = new Blob([wavBytes], { type: 'audio/wav' });
+      const url = URL.createObjectURL(blob);
+      generatedObjectUrls.push(url);
+      return url;
+    }
+
+    /**
+     * 執行完整拆解：背景 GIF + 車子 GIF + 四大介紹物（含名稱）GIF + BGM
+     */
+    async function buildCurrentScenarioAssets() {
+      const v = VEHICLES[state.currentIndex];
+      const bgmCfg = BGM_CONFIGS[v.id];
+
+      // 釋放舊有 Blob URL
+      while (generatedObjectUrls.length) {
+        URL.revokeObjectURL(generatedObjectUrls.pop());
+      }
+
+      els.assetModalTitle.textContent = `情境素材拆解工作坊：${v.emoji} ${v.name}（${v.scenarioName}）`;
+      els.assetStatusSpinner.classList.remove('hidden');
+      els.assetStatusText.textContent = '正在合成專屬背景音樂 (WAV) 與 6 組動態 GIF...';
+
+      // 1. 生成背景音樂 WAV
+      els.assetBgmName.textContent = bgmCfg.name;
+      els.assetBgmDesc.textContent = `${bgmCfg.desc}（16 秒循環 WAV 音訊）`;
+      const wavUrl = generateBgmWavUrl(v.id);
+      els.assetDownloadBgmLink.href = wavUrl;
+      els.assetDownloadBgmLink.download = `${v.number}_${v.id}_bgm.wav`;
+
+      // 重置 GIF 預覽狀態
+      els.gifBgPreview.classList.add('hidden');
+      els.gifBgLoading.classList.remove('hidden');
+      els.gifBgDownload.classList.add('pointer-events-none', 'opacity-50');
+
+      els.gifCarPreview.classList.add('hidden');
+      els.gifCarLoading.classList.remove('hidden');
+      els.gifCarDownload.classList.add('pointer-events-none', 'opacity-50');
+
+      // 建立 4 個介紹物佔位卡片
+      els.gifPoisGrid.innerHTML = '';
+      const poiDomRefs = v.pois.map((poi, idx) => {
+        const card = document.createElement('div');
+        card.className = 'rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm flex flex-col';
+        card.innerHTML = `
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="font-black text-xs truncate">${idx + 1}. ${poi.name}</span>
+            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">純主體去背</span>
+          </div>
+          <div class="relative aspect-square rounded-xl overflow-hidden bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:12px_12px] bg-slate-100 border border-slate-200 flex items-center justify-center mb-2">
+            <img alt="${poi.name} GIF" class="w-full h-full object-contain hidden" />
+            <span class="text-[11px] text-slate-500 font-bold">⏳ 繪製中...</span>
+          </div>
+          <a href="#" download="${v.number}_poi_${poi.id}.gif"
+            class="mt-auto btn-press w-full py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-extrabold text-center shadow pointer-events-none opacity-50">
+            ⬇️ 下載 GIF
+          </a>
+        `;
+        els.gifPoisGrid.appendChild(card);
+        return {
+          poi,
+          img: card.querySelector('img'),
+          loading: card.querySelector('span.text-slate-500'),
+          link: card.querySelector('a')
+        };
+      });
+
+      try {
+        // 2. 生成純「情境背景圖」GIF (暫時切換全域繪圖尺寸以共用主場景渲染邏輯)
+        els.assetStatusText.textContent = '1/3 正在生成「情境背景動態圖」GIF...';
+        const bgUrl = await encodeCanvasToGif({
+          width: 400,
+          height: 225,
+          frames: 14,
+          delay: 75,
+          drawFrameFn: (targetCtx, p, w, h) => {
+            const origW = canvasW, origH = canvasH, origProgress = state.roadProgress, origLaneX = state.playerLaneX;
+            canvasW = w;
+            canvasH = h;
+            state.roadProgress = p * 2;
+            state.playerLaneX = 0;
+
+            const bgCanvas = document.createElement('canvas');
+            bgCanvas.width = w;
+            bgCanvas.height = h;
+            const bgCtx = bgCanvas.getContext('2d');
+
+            renderPureBackgroundTo(bgCtx, v, p, w, h);
+            targetCtx.drawImage(bgCanvas, 0, 0);
+
+            canvasW = origW;
+            canvasH = origH;
+            state.roadProgress = origProgress;
+            state.playerLaneX = origLaneX;
+          }
+        });
+        els.gifBgPreview.src = bgUrl;
+        els.gifBgPreview.classList.remove('hidden');
+        els.gifBgLoading.classList.add('hidden');
+        els.gifBgDownload.href = bgUrl;
+        els.gifBgDownload.download = `${v.number}_${v.id}_background.gif`;
+        els.gifBgDownload.classList.remove('pointer-events-none', 'opacity-50');
+
+        // 3. 生成「車子」GIF (純主體透明去背，僅保留車款動態本體)
+        els.assetStatusText.textContent = '2/3 正在生成「專屬車款（純主體去背）」GIF...';
+        const carUrl = await encodeCanvasToGif({
+          width: 240,
+          height: 180,
+          frames: 12,
+          delay: 75,
+          transparent: true,
+          drawFrameFn: (targetCtx, p, w, h) => {
+            // 僅繪製車款背影主體
+            drawStandaloneVehicle(targetCtx, v, w / 2, h * 0.84, 1.45, p * Math.PI * 2);
+          }
+        });
+        els.gifCarPreview.src = carUrl;
+        els.gifCarPreview.classList.remove('hidden');
+        els.gifCarLoading.classList.add('hidden');
+        els.gifCarDownload.href = carUrl;
+        els.gifCarDownload.download = `${v.number}_${v.id}_vehicle.gif`;
+        els.gifCarDownload.classList.remove('pointer-events-none', 'opacity-50');
+
+        // 4. 依序生成「四個介紹物（純主體透明去背）」GIF
+        for (let i = 0; i < poiDomRefs.length; i++) {
+          const item = poiDomRefs[i];
+          els.assetStatusText.textContent = `3/3 正在生成介紹物 (${i + 1}/4)：${item.poi.name}...`;
+          const poiUrl = await encodeCanvasToGif({
+            width: 200,
+            height: 200,
+            frames: 14,
+            delay: 80,
+            transparent: true,
+            drawFrameFn: (targetCtx, p, w, h) => {
+              drawStandalonePoiCard(targetCtx, v, item.poi, w, h, p * Math.PI * 2);
+            }
+          });
+          item.img.src = poiUrl;
+          item.img.classList.remove('hidden');
+          item.loading.classList.add('hidden');
+          item.link.href = poiUrl;
+          item.link.classList.remove('pointer-events-none', 'opacity-50');
+        }
+
+        els.assetStatusSpinner.classList.add('hidden');
+        els.assetStatusText.textContent = `✅ 完成！已拆解「${v.name}」的純背景，以及去背純主體車款與 4 個介紹物 GIF`;
+      } catch (err) {
+        console.error('GIF 生成錯誤:', err);
+        els.assetStatusSpinner.classList.add('hidden');
+        els.assetStatusText.textContent = '⚠️ GIF 生成時發生問題，請稍後再試';
+      }
+    }
+
+    /**
+     * 獨立繪製：純情境背景 GIF 影格 (將主畫布的天空、道路與兩旁裝飾重定向至離屏畫布)
+     */
+    function renderPureBackgroundTo(targetCtx, v, p, w, h) {
+      const origProps = {};
+      const methods = ['save', 'restore', 'scale', 'translate', 'rotate', 'beginPath', 'closePath', 'moveTo', 'lineTo', 'quadraticCurveTo', 'bezierCurveTo', 'arc', 'ellipse', 'rect', 'roundRect', 'fill', 'stroke', 'fillRect', 'strokeRect', 'createLinearGradient'];
+      const props = ['fillStyle', 'strokeStyle', 'lineWidth', 'lineCap', 'shadowColor', 'shadowBlur'];
+
+      methods.forEach((m) => {
+        origProps[m] = ctx[m];
+        ctx[m] = (...args) => targetCtx[m](...args);
+      });
+      props.forEach((prop) => {
+        Object.defineProperty(ctx, prop, {
+          configurable: true,
+          get: () => targetCtx[prop],
+          set: (val) => { targetCtx[prop] = val; }
+        });
+      });
+
+      try {
+        drawSkyAndGround(v);
+        const loopProps = Array.from({ length: 10 }, (_, i) => ({
+          side: i % 2 === 0 ? -1 : 1,
+          z: ((i / 10) + p) % 1.05,
+          variant: i % 5,
+          phase: p * Math.PI * 2 + i
+        })).sort((a, b) => a.z - b.z);
+        loopProps.forEach((bp) => drawBgProp(bp, v));
+      } finally {
+        methods.forEach((m) => { ctx[m] = origProps[m]; });
+        props.forEach((prop) => { delete ctx[prop]; });
+      }
+    }
+
+    /**
+     * 獨立繪製：車子主體 GIF 影格 (純主體、無背景與無底部陰影)
+     */
+    function drawStandaloneVehicle(tCtx, v, x, y, scale, phase) {
+      const bounce = Math.sin(phase * 2) * 2.5;
+      tCtx.save();
+      tCtx.translate(x, y + bounce);
+      tCtx.scale(scale, scale);
+
+      if (v.id === 'oxcart') {
+        const sway = Math.sin(phase) * 2;
+        tCtx.fillStyle = '#57534e';
+        tCtx.beginPath();
+        tCtx.ellipse(sway, -56, 22, 16, 0, 0, Math.PI * 2);
+        tCtx.fill();
+        tCtx.strokeStyle = '#e7e5e4';
+        tCtx.lineWidth = 4;
+        tCtx.beginPath();
+        tCtx.moveTo(-14 + sway, -68); tCtx.quadraticCurveTo(-28 + sway, -74, -24 + sway, -84);
+        tCtx.moveTo(14 + sway, -68); tCtx.quadraticCurveTo(28 + sway, -74, 24 + sway, -84);
+        tCtx.stroke();
+        tCtx.fillStyle = '#78350f';
+        tCtx.fillRect(-38, -22, 9, 28);
+        tCtx.fillRect(29, -22, 9, 28);
+        tCtx.fillStyle = '#92400e';
+        tCtx.beginPath(); tCtx.roundRect(-30, -34, 60, 28, 6); tCtx.fill();
+        tCtx.fillStyle = '#facc15';
+        tCtx.beginPath(); tCtx.arc(0, -34, 22, Math.PI, 0); tCtx.fill();
+      } else if (v.id === 'scooter') {
+        const lean = Math.sin(phase) * 0.08;
+        tCtx.rotate(lean);
+        tCtx.fillStyle = '#0f172a';
+        tCtx.fillRect(-6, -12, 12, 20);
+        tCtx.fillStyle = '#f97316';
+        tCtx.beginPath(); tCtx.roundRect(-16, -34, 32, 26, 10); tCtx.fill();
+        tCtx.fillStyle = '#ef4444';
+        tCtx.fillRect(-8, -26, 16, 6);
+        tCtx.fillStyle = '#1e293b';
+        tCtx.beginPath(); tCtx.roundRect(-14, -58, 28, 28, 10); tCtx.fill();
+        tCtx.fillStyle = '#f8fafc';
+        tCtx.beginPath(); tCtx.arc(0, -68, 13, 0, Math.PI * 2); tCtx.fill();
+      } else if (v.id === 'safari') {
+        tCtx.fillStyle = '#1c1917';
+        tCtx.fillRect(-38, -16, 13, 22);
+        tCtx.fillRect(25, -16, 13, 22);
+        tCtx.strokeStyle = '#292524';
+        tCtx.lineWidth = 4;
+        tCtx.strokeRect(-26, -62, 52, 24);
+        tCtx.fillStyle = '#d97706';
+        tCtx.beginPath(); tCtx.roundRect(-34, -40, 68, 30, 7); tCtx.fill();
+        tCtx.fillStyle = '#292524';
+        tCtx.beginPath(); tCtx.arc(0, -25, 13, 0, Math.PI * 2); tCtx.fill();
+        tCtx.fillStyle = '#a8a29e';
+        tCtx.beginPath(); tCtx.arc(0, -25, 5, 0, Math.PI * 2); tCtx.fill();
+      } else {
+        tCtx.fillStyle = '#020617';
+        tCtx.fillRect(-36, -12, 12, 18);
+        tCtx.fillRect(24, -12, 12, 18);
+        tCtx.fillStyle = '#f8fafc';
+        tCtx.beginPath(); tCtx.roundRect(-35, -36, 70, 28, 12); tCtx.fill();
+        tCtx.fillStyle = '#0f172a';
+        tCtx.beginPath(); tCtx.roundRect(-25, -52, 50, 18, 9); tCtx.fill();
+        tCtx.fillStyle = '#f43f5e';
+        tCtx.fillRect(-29, -27, 58, 5);
+      }
+      tCtx.restore();
+    }
+
+    /**
+     * 獨立繪製：四個介紹物（純主體透明去背、無背景與無標籤框）GIF 影格
+     */
+    function drawStandalonePoiCard(tCtx, v, poi, w, h, phase) {
+      const bob = Math.sin(phase) * 4;
+      tCtx.save();
+      tCtx.translate(w / 2, h * 0.68 + bob);
+      // 僅繪製高精細介紹物主體動態
+      window.__renderArtOn(tCtx, poi.id, 2.65, phase);
+      tCtx.restore();
+    }
+
+    // 供離屏 GIF 畫布共用的向量插畫轉接器
+    window.__renderArtOn = function (targetCtx, id, s, phase) {
+      // 建立簡易繪圖指令轉發器，使 drawArtIllustration 可繪製到任意 Canvas 2D Context
+      const origProps = {};
+      const proto = CanvasRenderingContext2D.prototype;
+      const methods = ['save', 'restore', 'scale', 'translate', 'rotate', 'beginPath', 'closePath', 'moveTo', 'lineTo', 'quadraticCurveTo', 'bezierCurveTo', 'arc', 'ellipse', 'rect', 'roundRect', 'fill', 'stroke', 'fillRect', 'strokeRect'];
+      const props = ['fillStyle', 'strokeStyle', 'lineWidth', 'lineCap', 'shadowColor', 'shadowBlur'];
+
+      methods.forEach((m) => {
+        origProps[m] = ctx[m];
+        ctx[m] = (...args) => targetCtx[m](...args);
+      });
+      props.forEach((p) => {
+        Object.defineProperty(ctx, p, {
+          configurable: true,
+          get: () => targetCtx[p],
+          set: (val) => { targetCtx[p] = val; }
+        });
+      });
+
+      try {
+        drawArtIllustration(id, s, phase);
+      } finally {
+        methods.forEach((m) => { ctx[m] = origProps[m]; });
+        props.forEach((p) => { delete ctx[p]; });
+      }
+    };
+
+    // =========================================================================
+    // 11. 響應式畫布尺寸與主迴圈
+    // =========================================================================
+    function resizeCanvas() {
+      const rect = els.canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvasW = rect.width;
+      canvasH = rect.height;
+      els.canvas.width = Math.floor(canvasW * dpr);
+      els.canvas.height = Math.floor(canvasH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    let lastTime = 0;
+    function gameLoop(timestamp) {
+      if (!lastTime) lastTime = timestamp;
+      const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+      lastTime = timestamp;
+
+      update(dt);
+      render();
+      requestAnimationFrame(gameLoop);
+    }
+
+    // =========================================================================
+    // 12. 事件監聽綁定
+    // =========================================================================
+    els.prevBtn.addEventListener('click', () => selectVehicle(state.currentIndex - 1));
+    els.nextBtn.addEventListener('click', () => selectVehicle(state.currentIndex + 1));
+    els.laneLeftBtn.addEventListener('click', () => moveLane(-1));
+    els.laneRightBtn.addEventListener('click', () => moveLane(1));
+    els.actionPrimaryBtn.addEventListener('click', triggerPrimaryAction);
+    els.actionBoostBtn.addEventListener('click', triggerBoostAction);
+    els.closePoiCardBtn.addEventListener('click', closePoiGuide);
+
+    // 「選擇這台」按鈕與 Modal 控制
+    els.chooseVehicleBtn.addEventListener('click', chooseCurrentVehicle);
+    els.modalContinueBtn.addEventListener('click', () => els.chooseModal.classList.add('hidden'));
+    els.modalSwitchBtn.addEventListener('click', () => {
+      els.chooseModal.classList.add('hidden');
+      selectVehicle(state.currentIndex + 1);
+    });
+    els.chooseModal.addEventListener('click', (e) => {
+      if (e.target === els.chooseModal) els.chooseModal.classList.add('hidden');
+    });
+
+    // 音效開關
+    els.soundToggleBtn.addEventListener('click', () => {
+      SoundFX.enabled = !SoundFX.enabled;
+      els.soundIcon.textContent = SoundFX.enabled ? '🔊' : '🔇';
+      if (SoundFX.enabled) SoundFX.switchCar();
+    });
+
+    // 背景音樂開關
+    els.bgmToggleBtn.addEventListener('click', () => SoundFX.toggleBgm());
+
+    // 素材拆解 GIF 工作坊彈窗事件
+    els.openAssetKitBtn.addEventListener('click', () => {
+      els.assetModal.classList.remove('hidden');
+      buildCurrentScenarioAssets();
+    });
+    els.closeAssetModalBtn.addEventListener('click', () => els.assetModal.classList.add('hidden'));
+    els.assetModal.addEventListener('click', (e) => {
+      if (e.target === els.assetModal) els.assetModal.classList.add('hidden');
+    });
+    els.regenerateAssetsBtn.addEventListener('click', () => buildCurrentScenarioAssets());
+    els.assetPreviewBgmBtn.addEventListener('click', () => {
+      if (!SoundFX.enabled) {
+        SoundFX.enabled = true;
+        els.soundIcon.textContent = '🔊';
+      }
+      SoundFX.toggleBgm();
+    });
+
+    // 點擊畫布：優先判斷是否點到路旁導覽景物，否則切換左/中/右車道
+    function handleCanvasClick(clientX, clientY) {
+      const rect = els.canvas.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+
+      // 1. 檢查是否點到任何路旁動態導覽物 (從近到遠檢查)
+      for (let i = state.poiHitboxes.length - 1; i >= 0; i--) {
+        const hb = state.poiHitboxes[i];
+        const dist = Math.hypot(x - hb.x, y - hb.y);
+        if (dist <= hb.r) {
+          openPoiGuide(hb.poi);
+          return;
+        }
+      }
+
+      // 2. 若點到天空則觸發車款專屬特技
+      if (y < rect.height * 0.40) {
+        triggerPrimaryAction();
+        return;
+      }
+
+      // 3. 點擊道路左 / 中 / 右區域切換車道
+      const relX = x / rect.width;
+      if (relX < 0.36) state.lane = -1;
+      else if (relX > 0.64) state.lane = 1;
+      else state.lane = 0;
+    }
+
+    els.canvas.addEventListener('click', (e) => handleCanvasClick(e.clientX, e.clientY));
+
+    // 鍵盤操作支援 (← → / A D 左右換道；空白鍵特技；Shift 加速)
+    window.addEventListener('keydown', (e) => {
+      if (!els.chooseModal.classList.contains('hidden')) {
+        if (e.key === 'Escape') els.chooseModal.classList.add('hidden');
+        return;
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+        e.preventDefault();
+        moveLane(-1);
+      } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+        e.preventDefault();
+        moveLane(1);
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        triggerPrimaryAction();
+      } else if (e.key === 'Shift') {
+        triggerBoostAction();
+      }
+    });
+
+    window.addEventListener('resize', resizeCanvas);
+
+    // 啟動應用程式
+    window.onload = function () {
+      resizeCanvas();
+      initSceneEntities();
+      updateUI();
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>
